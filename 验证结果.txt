@@ -1,0 +1,102 @@
+2026-11-05 · 业务与 UI 结构回归
+
+PASS Manual records include completed/pending/rejected and exclude other advertiser
+PASS Manual transaction does not duplicate completed order
+PASS Original bill table renders manual recharge
+PASS Original bill status filter works
+PASS Original bill search works
+PASS Manual detail preserves principal/bonus/credited values
+PASS Balance-only external update triggers refresh
+PASS Material assistance page includes existing preview action
+PASS Review submission follows assisted path
+PASS OPS denies selected advertiser without signed agreement
+PASS OPS permits all four prerequisites
+PASS OPS denies missing subject
+PASS OPS denies missing identity
+PASS OPS denies missing balance
+PASS OPS denies missing agreement
+PASS v1 company approval has no future whitelist dependency
+PASS Only original log setting remains
+PASS Manual recharge filter excludes future unpaid state
+PASS Administrator may audit and review finance
+PASS Finance cannot approve company or ads
+PASS Read-only cannot mutate finance
+PASS Disabled administrator cannot mutate
+PASS OPS agreement resend keeps chosen version and syncs DSP
+PASS OPS reuses complete original agreement preview
+PASS Unverified unsigned advertiser can submit manual recharge
+PASS Approval credits principal plus bonus to correct account
+PASS Repeated approval does not double credit
+PASS Second manual order gets unique identifier
+PASS Rejection requires reason and does not credit balance
+PASS Nonfinite recharge amount is rejected
+PASS Nonfinite bonus is rejected
+PASS Successful finance operations appear in original log data
+PASS Assisted company review rejects missing required files
+PASS OPS uploaded files sync metadata to DSP preview
+PASS Manual company approval generates correct A2 agreement
+PASS Ad rejection requires manual opinion
+PASS Ad rejection and reason synchronize to DSP
+PASS Manual approval works without future security service
+PASS Stale creative version cannot overwrite current submission
+PASS OPS/DSP shared theme removes dark class and toggle entry
+PASS Historical or later dark class is forced back to light
+TOTAL 41 checks passed
+PASS New subject creation persists active subject
+PASS Unverified subject cannot create traffic endpoint
+PASS Assisted KYC submission is persisted
+PASS DSP subject and assisted application reach OPS
+PASS OPS assisted material metadata reaches DSP
+PASS OPS approval creates A2 agreement and DSP receives it
+PASS DSP signing is reflected in OPS eligibility
+PASS Manual principal and bonus approval reach DSP balance and bill
+PASS Original member review updates registration and membership data
+PASS Original endpoint creation writes enabled source and URL
+PASS Original plan/group/creative creation reaches source selection
+PASS Final DSP submit persists all three levels and selected source
+PASS DSP creative and source policy enter the OPS unified queue once
+PASS OPS manual approval reaches DSP active creative
+PASS OPS creates a customer-owned plan/group/creative and unified task
+PASS OPS-created hierarchy and material are visible in DSP projection
+PASS OPS-origin pending creative does not produce a second DSP audit task
+PASS OPS-created rejection synchronizes reason to DSP
+PASS DSP resubmission of OPS-origin rejected creative returns to same OPS record
+PASS Resubmitted OPS-origin creative can be approved and synchronized
+PASS OPS-origin audit metadata also reaches DSP
+PASS Approved OPS-origin creative keeps current version during DSP edit
+PASS New version approval replaces reviewed content and clears pending version
+PASS OPS final submission rechecks balance after source step
+PASS OPS final submission rechecks agreement after source step
+PASS Explicit empty endpoint configuration has no fake source fallback
+PASS All-disabled endpoints cannot submit
+PASS Source disabled after selection is rejected at commit
+PASS Excluding all enabled traffic is rejected
+PASS Malformed source configuration cannot invent traffic
+PASS Valid final submission succeeds and repeat click is idempotent
+PASS New draft colliding with prior IDs is remapped consistently
+PASS Other subject using same email does not match current owner
+PASS OPS-owned records for another advertiser are not mirrored to current DSP
+PASS Assisted documents for another subject cannot overwrite current DSP
+PASS Isolated subject membership update is detected by DSP refresh
+PASS Draft cannot be submitted after switching to another subject
+PASS New finance submission preserves another-window pending order
+PASS DSP write failure cannot leave OPS task or ad falsely approved
+PASS Member approval cannot be applied to another subject
+PASS Renamed SSP remains consistent in existing endpoint source selection
+TOTAL 41 whole-flow integration checks passed
+PASS Recharge renderer reuses all seven original methods verbatim
+PASS Completed detail modal has identical original markup
+PASS Read-only pending detail only removes the OPS review action
+PASS Audit empty state spans the eight retained columns
+PASS Original seven-column finance table remains unchanged
+PASS Original reviewer tooltip is no longer replaced by a text label
+PASS Assisted material listing uses the original inset container
+PASS Protocol actions no longer append an independent section after subject cards
+PASS Recharge IDs retain original compact numeric format and avoid existing IDs
+PASS Collision-remapped campaign IDs retain the original compact format
+TOTAL 10 UI structure/component checks passed
+
+原版/拆分版页面状态结构：36/36 字段与表头对比通过（排除授权范围裁剪）。
+原 CSS：全部逐字节一致。
+JavaScript 语法与静态资源引用：通过。
+file:// 浏览器逐页截图验证：受工具访问策略限制，未完成；未启动本地服务。
