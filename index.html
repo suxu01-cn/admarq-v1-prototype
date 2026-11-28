@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admarq V1.0 · 广告投放与运营平台</title>
+<link rel="stylesheet" href="assets/app.css" />
+<style>
+  *{box-sizing:border-box}
+  body{min-height:100vh;margin:0;background:#f5f7fb;color:#0f1b2d;background-image:radial-gradient(760px 420px at 8% 0,rgba(91,91,240,.1),transparent 72%),radial-gradient(700px 420px at 94% 100%,rgba(14,165,233,.09),transparent 70%)}
+  .portal-shell{width:min(1180px,calc(100% - 48px));margin:0 auto}
+  .portal-nav{height:82px;display:flex;align-items:center;gap:12px}
+  .brand-mark{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,#5b5bf0,#2878eb);color:#fff;font-size:18px;font-weight:900;box-shadow:0 8px 22px rgba(91,91,240,.28)}
+  .brand-name{font-size:18px;font-weight:850;letter-spacing:-.45px}.brand-sub{margin-top:2px;color:var(--text-3);font-size:11.5px}.nav-spacer{flex:1}
+  .system-status{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.84);box-shadow:var(--shadow-sm);color:var(--text-2);font-size:12px;font-weight:650}.system-status i{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.15)}
+  .hero{padding:70px 0 44px;text-align:center}.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border:1px solid rgba(91,91,240,.16);border-radius:999px;background:rgba(255,255,255,.8);color:#4d52c7;font-size:12px;font-weight:750}.eyebrow svg{width:15px;height:15px}
+  .hero h1{max-width:800px;margin:22px auto 0;font-size:48px;line-height:1.12;letter-spacing:-1.8px;font-weight:880}.hero h1 span{background:linear-gradient(115deg,#5558e9,#188bcf);background-clip:text;-webkit-background-clip:text;color:transparent}.hero p{max-width:650px;margin:18px auto 0;color:var(--text-2);font-size:15.5px;line-height:1.8}
+  .capabilities{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 auto 42px;border:1px solid var(--border);border-radius:18px;background:rgba(255,255,255,.88);box-shadow:0 8px 28px rgba(15,27,45,.055);overflow:hidden}.capability{padding:18px 20px;text-align:center;border-right:1px solid var(--border)}.capability:last-child{border-right:0}.capability b{display:block;font-size:18px;letter-spacing:-.35px}.capability span{display:block;margin-top:5px;color:var(--text-3);font-size:11.5px}
+  .entry-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding-bottom:46px}.entry-card{position:relative;display:flex;min-height:410px;flex-direction:column;overflow:hidden;padding:34px;border:1px solid var(--border);border-radius:24px;background:#fff;box-shadow:0 5px 18px rgba(15,27,45,.055);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}.entry-card:hover{transform:translateY(-5px);box-shadow:0 20px 46px rgba(15,27,45,.11)}.entry-card::after{content:"";position:absolute;top:-95px;right:-75px;width:240px;height:240px;border-radius:50%;opacity:.12;filter:blur(10px)}
+  .entry-card.dsp:hover{border-color:rgba(91,91,240,.34)}.entry-card.ops:hover{border-color:rgba(14,165,233,.34)}.entry-card.dsp::after{background:#5b5bf0}.entry-card.ops::after{background:#0ea5e9}
+  .entry-icon{width:58px;height:58px;display:grid;place-items:center;border-radius:17px;color:#fff}.entry-icon svg{width:27px;height:27px}.dsp .entry-icon{background:linear-gradient(135deg,#6868f4,#4545d4);box-shadow:0 10px 25px rgba(91,91,240,.3)}.ops .entry-icon{background:linear-gradient(135deg,#1499d2,#0369a1);box-shadow:0 10px 25px rgba(14,165,233,.28)}
+  .entry-role{margin-top:22px;font-size:10.5px;font-weight:850;letter-spacing:1.7px;text-transform:uppercase}.dsp .entry-role{color:#5151d6}.ops .entry-role{color:#0879ac}.entry-card h2{margin:6px 0 0;font-size:25px;letter-spacing:-.7px}.entry-desc{min-height:48px;margin:10px 0 20px;color:var(--text-2);font-size:13.5px;line-height:1.75}
+  .feature-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 28px;padding:0;list-style:none}.feature-list li{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--text)}.feature-list i{width:20px;height:20px;display:grid;place-items:center;flex:none;border-radius:6px;color:#fff}.feature-list svg{width:12px;height:12px}.dsp .feature-list i{background:#5b5bf0}.ops .feature-list i{background:#0a88c0}
+  .entry-link{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:auto;padding:13px 18px;border-radius:12px;color:#fff;text-decoration:none;font-size:14px;font-weight:750;transition:transform .18s ease,filter .18s ease}.entry-link:hover{transform:translateY(-1px);filter:brightness(1.04)}.dsp .entry-link{background:linear-gradient(135deg,#5b5bf0,#4545d4);box-shadow:0 9px 24px -8px rgba(91,91,240,.65)}.ops .entry-link{background:linear-gradient(135deg,#0e91ca,#0369a1);box-shadow:0 9px 24px -8px rgba(14,145,202,.6)}.entry-link svg{width:17px;height:17px}
+  .portal-foot{padding:4px 0 42px;text-align:center;color:var(--text-3);font-size:12px;line-height:1.8}
+  @media(max-width:900px){.hero{padding-top:48px}.hero h1{font-size:40px}.capabilities{grid-template-columns:repeat(2,1fr)}.capability:nth-child(2){border-right:0}.capability:nth-child(-n+2){border-bottom:1px solid var(--border)}.entry-grid{grid-template-columns:1fr}.entry-card{min-height:0}}
+  @media(max-width:620px){.portal-shell{width:min(100% - 28px,1180px)}.portal-nav{height:70px}.system-status{padding:7px 10px}.hero{padding:38px 0 34px}.hero h1{font-size:32px;letter-spacing:-1.1px}.hero p{font-size:14px}.capabilities{margin-bottom:28px}.capability{padding:15px 10px}.capability b{font-size:15px}.entry-card{padding:25px 22px;border-radius:19px}.feature-list{grid-template-columns:1fr}.entry-desc{min-height:0}}
+</style>
+</head>
+<body>
+  <div class="portal-shell">
+    <nav class="portal-nav" aria-label="平台导航">
+      <div class="brand-mark">A</div>
+      <div><div class="brand-name">Admarq</div><div class="brand-sub">广告投放与运营平台</div></div>
+      <div class="nav-spacer"></div>
+      <div class="system-status"><i></i>系统运行中</div>
+    </nav>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg>V1.0 版本 · 广告主投放与平台运营协同</div>
+        <h1>选择工作台，进入 <span>Admarq</span></h1>
+        <p>面向广告主的 DSP 投放工作台与面向平台团队的 OPS 运营后台，共用一致的账号、审核、财务与数据流程。</p>
+      </section>
+
+      <section class="capabilities" aria-label="平台能力">
+        <div class="capability"><b>OpenRTB 2.5</b><span>优先竞价协议</span></div>
+        <div class="capability"><b>6 种</b><span>主流广告形式</span></div>
+        <div class="capability"><b>Wire Transfer</b><span>统一充值方式</span></div>
+        <div class="capability"><b>企业认证</b><span>合规准入流程</span></div>
+      </section>
+
+      <section class="entry-grid" aria-label="系统入口">
+        <article class="entry-card dsp">
+          <div class="entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></div>
+          <div class="entry-role">Demand Side Platform</div>
+          <h2>DSP 广告主平台</h2>
+          <p class="entry-desc">创建广告投放、管理创意与广告源，查看账户表现、财务账单和投放数据。</p>
+          <ul class="feature-list">
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>广告投放与创意管理</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>素材库与广告源配置</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>数据报表与效果分析</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>企业认证与财务账单</li>
+          </ul>
+          <a class="entry-link" href="login.html?app=dsp">进入 DSP 平台 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        </article>
+
+        <article class="entry-card ops">
+          <div class="entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+          <div class="entry-role">Operations Console</div>
+          <h2>OPS 运营管理后台</h2>
+          <p class="entry-desc">管理广告主账号与投放审核，处理充值退款、销售分佣和平台数据分析。</p>
+          <ul class="feature-list">
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>广告主开户与账号管理</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>广告创意审核与检测</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>充值退款与分佣管理</li>
+            <li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></i>运营总览与数据报表</li>
+          </ul>
+          <a class="entry-link" href="ops.html">进入 OPS 平台 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        </article>
+      </section>
+    </main>
+
+    <footer class="portal-foot">
+      <div>Admarq 广告投放与运营平台</div>
+      <div>© 2026 Admarq · DSP · OPS</div>
+    </footer>
+  </div>
+  <script src="assets/theme.js?v=20261105-light-only"></script>
+</body>
+</html>

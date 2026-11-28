@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admarq · DSP 广告主平台</title>
+<link rel="stylesheet" href="assets/app.css?v=20261019-rejected-card-action" />
+<link rel="stylesheet" href="assets/wire-deposit.css?v=20260922" />
+<link rel="stylesheet" href="assets/campaigns.css?v=20261020-inherit-no-icon" />
+<style>
+  .field-tip{position:relative;display:inline-flex;align-items:center;cursor:help;color:var(--text-3);font-weight:500;outline:none}
+  .field-tip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);z-index:80;width:340px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);box-shadow:var(--shadow-lg);font-size:12px;font-weight:500;line-height:1.65;white-space:pre-line;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,4px);transition:opacity .16s ease,transform .16s ease,visibility .16s ease}
+  .field-tip::before{content:'';position:absolute;left:50%;bottom:calc(100% + 4px);z-index:81;width:9px;height:9px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface);opacity:0;visibility:hidden;transform:translateX(-50%) rotate(45deg);transition:opacity .16s ease,visibility .16s ease}
+  .field-tip:hover::after,.field-tip:focus::after,.field-tip:hover::before,.field-tip:focus::before{opacity:1;visibility:visible;transform:translate(-50%,0)}
+  .field-tip:hover::before,.field-tip:focus::before{transform:translateX(-50%) rotate(45deg)}
+  .field-tip.compliance-tip{margin-left:8px;padding:3px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-size:11px;line-height:1.4}
+  .field-tip.compliance-tip::after{left:0;top:calc(100% + 9px);bottom:auto;width:min(520px,70vw);padding:14px 16px;font-size:12px;line-height:1.75;transform:translateY(-4px)}
+  .field-tip.compliance-tip::before{left:18px;top:calc(100% + 4px);bottom:auto;border:0;border-left:1px solid var(--border);border-top:1px solid var(--border);transform:rotate(45deg)}
+  .field-tip.compliance-tip:hover::after,.field-tip.compliance-tip:focus::after{transform:translateY(0)}
+  .field-tip.compliance-tip:hover::before,.field-tip.compliance-tip:focus::before{transform:rotate(45deg)}
+  .billing-tip-icon{display:inline-flex;align-items:center;margin-left:4px;color:var(--text-3);font-size:13px;font-weight:500;line-height:1;cursor:help;outline:none}
+  .billing-tip-icon:hover,.billing-tip-icon:focus{color:var(--accent)}
+  .billing-tip-popup{position:fixed;z-index:9999;max-width:min(260px,calc(100vw - 24px));padding:9px 12px;border-radius:8px;background:#172033;color:#fff;box-shadow:0 8px 24px rgba(15,23,42,.22);font-size:12px;font-weight:500;line-height:1.5;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease,visibility .14s ease}
+  .billing-tip-popup.show{opacity:1;visibility:visible;transform:translateY(0)}
+  .deposit-methods{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+  .deposit-method{position:relative;min-height:108px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);cursor:pointer;transition:var(--transition)}
+  .deposit-method:hover{border-color:var(--accent);transform:translateY(-1px);box-shadow:var(--shadow)}
+  .deposit-method.sel{border:2px solid var(--accent);background:var(--accent-soft)}
+  .deposit-method-check{display:none;position:absolute;right:-7px;top:-7px;width:24px;height:24px;place-items:center;border-radius:50%;background:var(--accent);color:#fff;border:2px solid var(--surface)}
+  .deposit-method.sel .deposit-method-check{display:grid}.deposit-method-check svg{width:13px;height:13px}
+  .deposit-method-logo{font-size:20px;font-weight:850;letter-spacing:.4px;color:var(--text)}.deposit-method small{color:var(--text-3)}
+  .deposit-layout{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:18px;align-items:start}
+  .deposit-main{min-width:0}.deposit-side{display:grid;gap:14px;position:sticky;top:18px}
+  .deposit-summary{padding:20px}.deposit-summary-title{font-size:12px;color:var(--text-3);margin-bottom:7px}.deposit-summary-amount{font-size:28px;font-weight:800;letter-spacing:-.5px}
+  .deposit-balance{margin:-4px -4px 20px;padding:16px;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--border));border-radius:12px;background:linear-gradient(135deg,var(--accent-soft),var(--surface))}.deposit-balance-head{display:flex;align-items:center;gap:7px;color:var(--text-3);font-size:12px}.deposit-balance-head svg{width:15px;height:15px;color:var(--accent)}.deposit-balance-value{margin-top:8px;font-size:24px;font-weight:800;letter-spacing:-.4px;color:var(--text)}
+  .deposit-summary-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--border);font-size:13px}.deposit-summary-row:first-of-type{margin-top:18px}
+  .deposit-note{display:flex;gap:12px;padding:17px}.deposit-note-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:10px;background:var(--accent-soft);color:var(--accent)}.deposit-note-icon svg{width:18px;height:18px}
+  .deposit-note b{display:block;font-size:13px;margin-bottom:5px}.deposit-note p{margin:0;color:var(--text-3);font-size:12px;line-height:1.7}
+  .deposit-step{display:flex;align-items:center;gap:9px;margin-bottom:16px;color:var(--text-3);font-size:12px;font-weight:700;letter-spacing:.25px}.deposit-step i{width:25px;height:25px;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-style:normal}
+  .deposit-checkout{max-width:860px;margin:0 auto}.deposit-checkout-head{padding:22px 26px;background:linear-gradient(135deg,#25334a,#344765);color:#fff;display:flex;align-items:center;justify-content:space-between}.deposit-checkout-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:28px;padding:28px}.deposit-order{padding:18px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
+  .deposit-status-icon{width:68px;height:68px;margin:0 auto 18px;display:grid;place-items:center;border-radius:50%;background:rgba(31,157,118,.12);color:var(--success)}.deposit-status-icon svg{width:34px;height:34px}
+  .crypto-expiry{color:#dc2626!important;font-weight:800}.billing-preview{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;padding:16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}.billing-preview div{font-size:12px;color:var(--text-3)}.billing-preview b{display:block;margin-top:4px;color:var(--text);font-size:13px}
+  @media(max-width:980px){.deposit-layout{grid-template-columns:1fr}.deposit-side{position:static;grid-template-columns:1fr 1fr}}
+  @media(max-width:680px){.deposit-methods{grid-template-columns:1fr}.deposit-method{min-height:82px}.deposit-side{grid-template-columns:1fr}.deposit-checkout-grid,.billing-preview{grid-template-columns:1fr}}
+</style>
+<link rel="stylesheet" href="assets/dsp-security.css?v=20260925-scan-steps" />
+<script src="assets/qrcode-generator.js?v=1.4.4"></script>
+<script src="assets/dsp-security.js?v=20260926-enroll-no-password"></script>
+<script src="assets/session.js"></script>
+<script src="assets/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="stylesheet" href="assets/company-verification.css?v=20261015-agreement-maximize" />
+<link rel="stylesheet" href="assets/dsp-endpoints.css?v=20260927-red-required" />
+<link rel="stylesheet" href="assets/dsp-creative-sources.css?v=20261008-picker-bar-width" />
+<link rel="stylesheet" href="assets/file-previews.css?v=20260927-centered" />
+</head>
+<body class="dsp">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">54</div>
+      <div>
+        <div class="name">Admarq<span>-DSP</span></div>
+        <div class="tag">Advertiser Suite</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="sidebar-foot">
+      <div class="user-card" role="button" tabindex="0" style="cursor:pointer" onclick="App.openBasicSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();App.openBasicSettings()}" aria-label="打开账户设置基本信息">
+        <div class="avatar">VW</div>
+        <div class="meta">
+          <b>Victor Wang</b>
+          <small>advertiser · ID 70285</small>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="page-title" id="topTitle">首页</div>
+        <div class="page-sub" id="topSub">投放总览与花费</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn todo-topbar-btn" id="todoBtn" data-topbar-todo title="待办事项" aria-label="待办事项" aria-haspopup="true" aria-expanded="false" onclick="App.toggleTodoPop(event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 9 1.3 1.3L12 7.6M14.5 9H17M8 15l1.3 1.3 2.7-2.7M14.5 15H17"/></svg>
+        <span class="todo-topbar-count" id="todoTopbarCount" hidden>0</span>
+      </button>
+      <button class="icon-btn" id="bellBtn" onclick="App.toggleNotif(event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        <span class="dot"></span>
+      </button>
+      <div class="flex" style="gap:8px;padding:0 6px;border-left:1px solid var(--border);margin-left:4px">
+        <div style="text-align:right;line-height:1.1"><div class="cell-sub">账户余额</div><b style="font-size:14px" id="balTop">$8,420.50</b></div>
+        <button class="btn btn-primary" onclick="App.openDeposit()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>充值
+        </button>
+      </div>
+    </header>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+
+<div class="modal-mask" id="modalMask"></div>
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="assets/dsp-agreements.js?v=20261006-a1-a2-contracts"></script>
+<script src="assets/dsp-invites.js?v=20261127-subject-owner-review"></script>
+<script src="assets/dsp.js?v=20261127-subject-owner-review"></script>
+<script>window.DspApp = App;</script>
+<script src="assets/dsp-endpoints.js?v=20261126-ad-format"></script>
+<script src="assets/dsp-operation-logs.js?v=20260926-no-demo-label"></script>
+<script>DspOperationLogs.install(App, DB);</script>
+<script src="assets/campaigns.js?v=20261020-inherit-no-icon"></script>
+<script src="assets/theme.js?v=20261105-light-only"></script>
+<script src="assets/file-previews.js?v=20260927"></script>
+<script>FilePreviews.install(App, DB, 'dsp');</script>
+<script src="assets/ui-state.js?v=20261020-page-position"></script>
+<script>
+(function(){
+  var popup=document.createElement('div');popup.className='billing-tip-popup';popup.setAttribute('role','tooltip');document.body.appendChild(popup);
+  function trigger(node){return node&&node.closest?node.closest('[data-floating-tip]'):null;}
+  function show(node){
+    var text=node&&node.getAttribute('data-floating-tip');if(!text)return;
+    popup.textContent=text;popup.classList.add('show');
+    var rect=node.getBoundingClientRect(),width=popup.offsetWidth,height=popup.offsetHeight;
+    var left=Math.max(12,Math.min(window.innerWidth-width-12,rect.left+rect.width/2-width/2));
+    var top=rect.top-height-9;if(top<12)top=Math.min(window.innerHeight-height-12,rect.bottom+9);
+    popup.style.left=left+'px';popup.style.top=top+'px';
+  }
+  function hide(){popup.classList.remove('show');}
+  document.addEventListener('mouseover',function(event){var node=trigger(event.target);if(node)show(node);});
+  document.addEventListener('mouseout',function(event){var node=trigger(event.target);if(node&&!node.contains(event.relatedTarget))hide();});
+  document.addEventListener('focusin',function(event){var node=trigger(event.target);if(node)show(node);});
+  document.addEventListener('focusout',function(event){if(trigger(event.target))hide();});
+  window.addEventListener('scroll',hide,true);window.addEventListener('resize',hide);
+})();
+</script>
+<script src="assets/v1-original-recharge.js"></script>
+<script src="assets/v1-core.js?v=20261106-account-tabs"></script>
+<script src="assets/v1-workflow.js?v=20261127-legacy-role-review"></script>
+<script src="assets/v1-demo-finance.js?v=20261106"></script>
+</body>
+</html>
