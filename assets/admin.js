@@ -1225,11 +1225,11 @@ const App = {
   },
   setKycQueryResult(id,kind,value){
     const t=DB.tenants.find(x=>x.id===id)||DB.advertisers.find(x=>x.id===id);if(!t||t.kycStatus!=='review'||!['whitelist','sanctions'].includes(kind)||!['','passed','failed'].includes(value))return;
-    const key=kind==='whitelist'?'kycWhitelist':'kycSanctions';t[key]={status:!value?'pending':kind==='whitelist'?value:value==='passed'?'clear':'hit',source:'demo-ops',checkedAt:new Date().toISOString()};
-    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A){A[kind==='whitelist'?'companyWhitelist':'companySanctions']={...t[key]};localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
+    const key=kind==='whitelist'?'kycWhitelist':'kycSanctions';t[key]={status:!value?'pending':kind==='whitelist'?value:value==='passed'?'clear':'hit',source:'manual-ops',checkedAt:new Date().toISOString(),checkedBy:localStorage.getItem('54ads_session_ops')||'当前审核员'};
+    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A&&window.V1Workflow.keyMatch(t,data)){A[kind==='whitelist'?'companyWhitelist':'companySanctions']={...t[key]};localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
     this.save();const panel=document.getElementById('kycQueryPanel-'+kind+'-'+id);if(panel){panel.outerHTML=kind==='whitelist'?this.whitelistReviewContent(t):this.sanctionsReviewContent(t);document.getElementById('kycQuery-'+kind+'-'+id)?.querySelector('input:checked')?.focus();}
   },
-  kycQueriesBlockApproval(t,status){if(status!=='verified'||t.kycType!=='company'||t.type==='ssp')return false;if(t.kycWhitelist?.status!=='passed'){this.toast(t.kycWhitelist?.status==='failed'?'白名单查询不通过，不能通过认证':'请先选择白名单查询结果','warn');return true;}if(!['clear','hit','edd'].includes(t.kycSanctions?.status)){this.toast('请先选择制裁名单查询结果','warn');return true;}return false;},
+  kycQueriesBlockApproval(t,status){if(status!=='verified'||t.kycType!=='company'||t.type==='ssp')return false;if(t.kycWhitelist?.status!=='passed'){this.toast(t.kycWhitelist?.status==='failed'?'白名单查询不通过，不能通过认证':'请先选择白名单查询结果','warn');return true;}if(t.kycSanctions?.status!=='clear'){this.toast(['hit','edd'].includes(t.kycSanctions?.status)?'制裁名单核查未通过，不能通过认证':'请先选择制裁名单查询结果','warn');return true;}return false;},
   sanctionsReviewContent(t){
     if(t.kycType!=='company'||t.type==='ssp')return '';
     const status=t.kycSanctions?.status,display={clear:['green','未命中制裁名单'],hit:['red','命中制裁名单'],edd:['amber','已转入增强尽调']}[status]||['gray','待筛查'];
