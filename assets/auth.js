@@ -38,6 +38,9 @@
   var cfg = CFG[role] || CFG['dsp'];
   var SKEY = '54ads_session_' + role;   // 登录态
   var UKEY = '54ads_users_' + role;     // 注册用户表
+  var resetDemoEmail = "";
+  var resetDemoExpires = 0;
+  var resetVerified = false, resetResendAt = 0, resetCodeTimer = null;
   var pendingRegistration = null;
   var resendTimer = null;
   var resendSeconds = 0;
@@ -243,9 +246,40 @@
     forgot: function(){
       var e = val('fg-email');
       if(!validEmail(e)){ setErr('fg-err','请输入有效的注册邮箱'); return; }
-      document.getElementById('v-forgot').innerHTML =
-        '<div class="head"><h1>邮件已发送 ✓</h1><p>密码重置链接已发送至 <b>'+e+'</b>，链接 1 小时内有效，请查收邮箱。</p></div>'+
-        '<button class="btn btn-primary btn-block" onclick="location.reload()">返回登录</button>';
+      resetDemoEmail=e;resetVerified=false;
+      document.getElementById('reset-code-email').textContent=e;
+      resetResendAt=0;Auth.resendResetCode();Auth.show('reset-code');
+    },
+    resendResetCode: function(){
+      if(Date.now()<resetResendAt)return;
+      resetVerified=false;resetDemoExpires=Date.now()+600000;resetResendAt=Date.now()+60000;
+      document.getElementById('reset-code').value='';
+      setErr('reset-code-err','演示验证码已发送',true);
+      clearInterval(resetCodeTimer);
+      function tick(){var n=Math.max(0,Math.ceil((resetResendAt-Date.now())/1000)),btn=document.getElementById('reset-resend');btn.disabled=n>0;btn.textContent=n?n+' 秒后重新发送':'重新发送验证码';if(!n)clearInterval(resetCodeTimer);}
+      tick();resetCodeTimer=setInterval(tick,1000);
+    },
+    verifyResetCode: function(){
+      if(!resetDemoExpires||Date.now()>resetDemoExpires){setErr('reset-code-err','验证码已失效，请重新获取');return;}
+      if(val('reset-code')!=='123456'){setErr('reset-code-err','验证码不正确，请重新输入');return;}
+      resetVerified=true;
+      document.getElementById('reset-email').textContent='注册邮箱：'+resetDemoEmail;
+      document.getElementById('reset-pwd').value='';document.getElementById('reset-confirm').value='';
+      setErr('reset-err','');Auth.show('reset');
+    },
+    resetPasswordDemo: function(){
+      if(!resetVerified||!resetDemoExpires||Date.now()>resetDemoExpires){setErr('reset-err','验证已失效，请返回找回密码重新获取验证码');return;}
+      var p=document.getElementById('reset-pwd').value,c=document.getElementById('reset-confirm').value;
+      if(!p){setErr('reset-err','请输入新密码');return;}
+      if(p!==c){setErr('reset-err','两次输入的新密码不一致');return;}
+      resetDemoExpires=0;resetVerified=false;clearInterval(resetCodeTimer);
+      document.getElementById('reset-pwd').value='';document.getElementById('reset-confirm').value='';
+      Auth.show('reset-success');
+    },
+    finishResetDemo: function(){
+      if(resetDemoEmail!=='you@example.com')document.getElementById('li-acct').value=resetDemoEmail;
+      document.getElementById('li-pwd').value='';Auth.show('login');
+
     }
   };
   window.Auth = Auth;
@@ -264,5 +298,8 @@
     else if(on.id === 'v-register' || on.id === 'v-register-dsp') Auth.register();
     else if(on.id === 'v-verify-email') Auth.verifyEmail();
     else if(on.id === 'v-forgot') Auth.forgot();
+    else if(on.id === 'v-reset-code') Auth.verifyResetCode();
+    else if(on.id === 'v-reset') Auth.resetPasswordDemo();
+    else if(on.id === 'v-reset-success') Auth.finishResetDemo();
   });
 })();
