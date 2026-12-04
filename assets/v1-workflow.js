@@ -113,10 +113,10 @@ if(!ops){
   const r=role();
   const user=String(localStorage.getItem('54ads_session_ops')||'').trim().toLowerCase();
   const known=(D.staff||[]).some(member=>[member.user,member.email].some(value=>value&&String(value).trim().toLowerCase()===user));
-  // An unlisted signed-in prototype login can submit an application only.
-  // Explicit staff roles/status and the independent finance review gate remain.
-  const demoRecharge=kind==='recharge'&&!!user&&!known;
-  return demoRecharge||r==='超级管理员'||(r==='运营经理'&&['customer','delivery','audit','recharge'].includes(kind))||(r==='客户经理'&&['customer','delivery','recharge'].includes(kind))||(r==='财务'&&['recharge','finance'].includes(kind));
+  // Signed-in, unlisted demo users can exercise delivery and request recharge.
+  // Explicit staff roles/status and independent approval gates still apply.
+  const demoAction=['recharge','delivery'].includes(kind)&&!!user&&!known;
+  return demoAction||r==='超级管理员'||(r==='运营经理'&&['customer','delivery','audit','recharge'].includes(kind))||(r==='客户经理'&&['customer','delivery','recharge'].includes(kind))||(r==='财务'&&['recharge','finance'].includes(kind));
  };
  const protectedMethods={setKycQueryResult:'customer',startSanctionsDueDiligence:'customer',reviewDspKyc:'customer',reviewAdvKyc:'customer',setKycClientClass:'customer',saveOpsRepresentative:'customer',saveOpsUbo:'customer',saveOpsBankAccount:'customer',addOpsUbo:'customer',removeOpsUbo:'customer',resendAccessAgreement:'customer',submitAdvRecharge:'recharge',submitRechargeAct:'finance',auditAct:'audit'};
  for(const [name,kind] of Object.entries(protectedMethods))wrap(A,name,function(old,...args){if(!permitted(kind))return this.toast('当前角色无此操作权限','warn');return old(...args);});
