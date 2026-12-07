@@ -98,26 +98,10 @@ if(!ops){
  wrap(A,'modal',function(old,html,...args){if(this.v1ProtocolPreviewContext){const t=D.tenants.find(t=>t.id===this.v1ProtocolPreviewContext),account=accountFor(t);if(t&&(account.identityVerified||t.kycStatus==='verified')&&account.accessAgreement?.status!=='signed')html=html.replace('<div class="modal-foot">',`<div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="App.resendAccessAgreement('${esc(t.id)}')">重新发送签署邮件</button>`);}return old(html,...args);});
  // Gate the selected advertiser against all four prerequisites, independently of the current DSP session.
  if(C){C.checkOpsAdvertiserEligibility=function(id){const advertiser=(D.advertisers||[]).find(a=>a.id===id),t=tenantFor(advertiser)||advertiser,account=accountFor(advertiser),dsp=read('ht-dsp'),linked=keyMatch(t,dsp)||keyMatch(advertiser,dsp);const membership=linked?((dsp.advertiserMemberships||[]).find(m=>m.id===dsp.activeAdvertiserId&&!['review','rejected'].includes(m.status))||(dsp.advertiserMemberships||[]).find(m=>!['review','rejected'].includes(m.status))):null;const subject=linked?!!membership&&!['pending','rejected'].includes(account.advertiserJoinStatus):!!t&&t.hasAdvertiserSubject!==false&&!!(t.advertiserSubjectId||advertiser?.advertiserSubjectId||t.subjectId);const identity=linked?account.identityVerified===true:advertiser?.kycStatus==='verified';const balance=linked?Number(dsp.balance):Number(advertiser?.balance);const problems=[];if(!advertiser)problems.push('请选择有效的广告主。');else{if(!subject)problems.push('尚未创建或加入广告主主体。');if(!identity)problems.push('身份认证尚未通过，暂不可新建投放或提交创意审核。');if(account.accessAgreement?.status!=='signed')problems.push('接入协议尚未签署，暂不可新建投放或提交创意审核。');if(!Number.isFinite(balance)||balance<=0)problems.push('可用余额不足，暂不可新建投放或提交创意审核。');if(advertiser.status!=='active')problems.push('广告主账户未启用。');}if(!problems.length)return true;this.modal(`<div class="modal-head"><h3>广告主暂不满足投放条件</h3></div><div class="modal-body" id="opsAdvertiserEligibility"><p><b>${esc(advertiser?.name||'未选择广告主')}</b></p>${problems.map(p=>`<p>${p}</p>`).join('')}</div><div class="modal-foot"><button type="button" class="btn btn-primary" onclick="CampaignApp.closeModal()">知道了</button></div>`,true);return false;};}
- // Use existing staff roles; enforce prototype permissions at action entry points.
- // Explicit employee roles/status take precedence; HTTPS does not grant an
- // unlisted demo login administrative access.
- const role=()=>{
-  const user=(localStorage.getItem('54ads_session_ops')||'').trim().toLowerCase();
-  if(!user)return '只读';
-  const employee=(D.staff||[]).find(s=>[s.user,s.email].some(value=>String(value||'').trim().toLowerCase()===user));
-  if(employee)return employee.status==='active'?employee.role:'只读';
-  if(location.protocol==='file:')return '超级管理员';
-  return '只读';
- };
- const permitted=kind=>{
-  const r=role();
-  const user=String(localStorage.getItem('54ads_session_ops')||'').trim().toLowerCase();
-  const known=(D.staff||[]).some(member=>[member.user,member.email].some(value=>value&&String(value).trim().toLowerCase()===user));
-  // Signed-in, unlisted demo users can exercise delivery and request recharge.
-  // Explicit staff roles/status and independent approval gates still apply.
-  const demoAction=['recharge','delivery'].includes(kind)&&!!user&&!known;
-  return demoAction||r==='超级管理员'||(r==='运营经理'&&['customer','delivery','audit','recharge'].includes(kind))||(r==='客户经理'&&['customer','delivery','recharge'].includes(kind))||(r==='财务'&&['recharge','finance'].includes(kind));
- };
+ // OPS prototype requirement: every signed-in account has admin permissions.
+ // Use the same effective role for file:// and hosted demos; DSP roles are separate.
+ const role=()=>String(localStorage.getItem('54ads_session_ops')||'').trim()?'超级管理员':'只读';
+ const permitted=kind=>role()==='超级管理员';
  const protectedMethods={setKycQueryResult:'customer',startSanctionsDueDiligence:'customer',reviewDspKyc:'customer',reviewAdvKyc:'customer',setKycClientClass:'customer',saveOpsRepresentative:'customer',saveOpsUbo:'customer',saveOpsBankAccount:'customer',addOpsUbo:'customer',removeOpsUbo:'customer',resendAccessAgreement:'customer',submitAdvRecharge:'recharge',submitRechargeAct:'finance',auditAct:'audit'};
  for(const [name,kind] of Object.entries(protectedMethods))wrap(A,name,function(old,...args){if(!permitted(kind))return this.toast('当前角色无此操作权限','warn');return old(...args);});
  if(C)for(const name of Object.keys(C).filter(name=>/^(beginNewRtb|submit|saveUf|saveRtb|saveUnified|togglePlan|toggleGroup|toggleCreative|delete)/.test(name)))wrap(C,name,function(old,...args){if(!permitted('delivery'))return A.toast('当前角色无此操作权限','warn');return old(...args);});
