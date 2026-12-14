@@ -1834,19 +1834,7 @@ const CampaignApp = {
     target.disabled=!isConversion||readOnly;
 
     const bidMode=document.querySelector(`select[data-group-goal="${id}"]`);
-    const cpaOption=bidMode?.querySelector('option[value="CPA"]');
-    if(cpaOption){
-      if(isConversion){
-        if(['CPM','CPC'].includes(bidMode.value))bidMode.dataset.otherBidType=bidMode.value;
-        cpaOption.disabled=false;
-        bidMode.value='CPA';
-      }else{
-        if(bidMode.value==='CPA')bidMode.value=bidMode.dataset.otherBidType||'CPM';
-        cpaOption.disabled=true;
-      }
-      cpaOption.hidden=!isConversion;
-      bidMode.disabled=isConversion||readOnly;
-    }
+    if(bidMode)bidMode.disabled=readOnly;
     this.clearGroupGoalError(id);
   },
   clearGroupGoalError(id){
@@ -1875,21 +1863,15 @@ const CampaignApp = {
         <select class="select" id="${prefix}BidType" data-group-goal="${goalId}">
           <option value="CPM">按曝光竞价（CPM）</option>
           <option value="CPC">按点击竞价（CPC）</option>
-          ${window.ConversionTracking?'<option value="CPA" disabled hidden>按转化竞价（CPA）</option>':''}
         </select>
       </div>
       <div class="field"><label for="${prefix}Bid">手动出价（USD）<span class="req">*</span></label><input class="input" id="${prefix}Bid" inputmode="decimal" value="2.40"></div>
     </div>`;
   },
-  readGroupBid(prefix,goal){
-    const isConversion=groupGoalType(goal)==='conversion';
-    const bidType=isConversion&&window.ConversionTracking?'CPA':this.ufVal(prefix+'BidType');
-    if(!['CPM','CPC','CPA'].includes(bidType)){
+  readGroupBid(prefix){
+    const bidType=this.ufVal(prefix+'BidType');
+    if(!['CPM','CPC'].includes(bidType)){
       this.toast('请选择竞价方式。','warn');
-      return null;
-    }
-    if(bidType==='CPA'&&(!isConversion||!goal?.eventCode)){
-      this.toast('CPA 竞价需要选择转化目标。','warn');
       return null;
     }
     const field=prefix+'Bid';
@@ -1921,16 +1903,11 @@ const CampaignApp = {
   fillUfGroup(group){
     this.setUfValue('ufGroupName',group.name);this.setUfValue('ufGroupStart',group.start);this.setUfValue('ufGroupEnd',group.end);
     this.setUfValue('ufGroupBudget',group.budget);this.setUfValue('ufGroupCap',group.dailyCap||'');
-    const mode=document.getElementById('ufBidType');
-    if(group.bidType==='CPA'&&mode&&!mode.querySelector('[value="CPA"]'))mode.add(new Option('按转化竞价（CPA）','CPA'));
-    if(mode)delete mode.dataset.otherBidType;
-    this.setUfValue('ufBidType',group.bidType||'CPM');
+    this.setUfValue('ufBidType',['CPM','CPC'].includes(group.bidType)?group.bidType:'CPM');
     this.setUfValue('ufBid',group.bid);
     const goalField=document.getElementById('ufGroupGoalField');
     if(goalField){
-      const goal=group.bidType==='CPA'&&groupGoalType(group.deliveryGoal)!=='conversion'
-        ?{type:'conversion'}:group.deliveryGoal;
-      goalField.outerHTML=this.groupGoalField('ufGroupGoal',goal);
+      goalField.outerHTML=this.groupGoalField('ufGroupGoal',group.deliveryGoal);
       this.syncGroupGoalField('ufGroupGoal');
     }
     if(window.DspRegionCatalog){
@@ -2025,7 +2002,7 @@ const CampaignApp = {
     if(!start||start<cp?.start||(end&&end<start)||(cp?.duration!=='ongoing'&&(!end||end>cp?.end))){this.toast('广告组投放周期不能超出广告计划周期','warn');return null;}
     const deliveryGoal=this.readGroupGoal('ufGroupGoal',group?.deliveryGoal);
     if(deliveryGoal===false)return null;
-    const bid=this.readGroupBid('uf',deliveryGoal);
+    const bid=this.readGroupBid('uf');
     if(!bid)return null;
     const regionalTargeting=this.groupRegionTargeting('ufGeo');
     if(regionalTargeting.geo==='指定地区'&&regionalTargeting.regions?.length===0){
@@ -2567,7 +2544,7 @@ const CampaignApp = {
     if(!name||!Number.isFinite(budget)||budget<=0){ this.toast('请填写有效的广告组名称和预算','warn'); return; }
     const deliveryGoal=this.readGroupGoal('groupGoal');
     if(deliveryGoal===false)return;
-    const bid=this.readGroupBid('group',deliveryGoal);
+    const bid=this.readGroupBid('group');
     if(!bid)return;
     const trafficListIds=this.readTrafficListField('groupTrafficLists','group',null);
     const selectLists=!!document.getElementById('groupTrafficLists');
@@ -3426,7 +3403,7 @@ const A=CampaignApp,$=id=>document.getElementById(id),esc=s=>String(s??'').repla
 const wrap=(n,f)=>{const old=A[n];A[n]=function(...args){return f.call(this,old.bind(this),...args)}};
 const group=()=>DB.adGroups.find(g=>g.id===A.curGroup), campaign=()=>DB.campaigns.find(c=>c.id===A.curCamp);
 const fields=s=>[...s.querySelectorAll('input,select,textarea')];
-const snapshot=s=>fields(s).map(e=>({id:e.id,value:e.value,checked:e.checked,otherBidType:e.dataset.otherBidType}));
+const snapshot=s=>fields(s).map(e=>({id:e.id,value:e.value,checked:e.checked}));
 document.addEventListener('click',event=>{
  for(const picker of document.querySelectorAll('.group-region-picker[open]')){
    if(!picker.contains(event.target))picker.open=false;
@@ -3455,10 +3432,6 @@ A.cancelV21Edit=function(){
  for(const x of this.v21Snapshot||[]){
    const field=$(x.id);if(!field)continue;
    field.value=x.value;field.checked=x.checked;
-   if(x.id==='ufBidType'){
-     if(x.otherBidType)field.dataset.otherBidType=x.otherBidType;
-     else delete field.dataset.otherBidType;
-   }
  }
  for(const [e,on] of this.v21Radios||[])e.classList.toggle('sel',on);for(const [e,style] of this.v21Displays||[])e.style.cssText=style;for(const [e,ro] of this.v21Readonly||[])e.readOnly=ro;
  const lists=this.v21TrafficListSnapshot;
