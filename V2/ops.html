@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Admarq · 运营管理后台</title>
-<link rel="stylesheet" href="assets/app.css?v=20261015-topbar-todos" />
+<title>V1.1 · Admarq · 运营管理后台</title>
+<link rel="stylesheet" href="assets/app.css?v=20261123-v11-alignment" />
 <script src="assets/session.js"></script>
 <script src="assets/chart.umd.min.js"></script>
 <style>
@@ -293,7 +293,6 @@
 <link rel="stylesheet" href="assets/dsp-creative-sources.css?v=20261020-ops-adsource-layout" />
 <link rel="stylesheet" href="assets/ops-delivery.css?v=20261015-finance-action-style" />
 <link rel="stylesheet" href="assets/file-previews.css?v=20260927" />
-<link rel="stylesheet" href="assets/company-verification.css" />
 </head>
 <body class="admin">
 <div class="app">
@@ -327,10 +326,6 @@
         <div class="page-sub" id="topSub">平台供需与营收概览</div>
       </div>
       <div class="spacer"></div>
-      <button class="icon-btn todo-topbar-btn" id="todoBtn" data-topbar-todo title="待办事项" aria-label="待办事项" aria-haspopup="true" aria-expanded="false" onclick="App.toggleOpsTodoPop(event)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 9 1.3 1.3L12 7.6M14.5 9H17M8 15l1.3 1.3 2.7-2.7M14.5 15H17"/></svg>
-        <span class="todo-topbar-count" id="todoTopbarCount" hidden>0</span>
-      </button>
       <button class="icon-btn" id="bellBtn" onclick="App.toggleNotif(event)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
         <span class="dot"></span>
@@ -343,10 +338,10 @@
 <div class="modal-mask" id="modalMask"></div>
 <div class="toast-wrap" id="toastWrap"></div>
 
-<script src="assets/admin.js?v=20261126-any-account-upload"></script>
+<script src="assets/admin.js?v=20261208"></script>
 <script src="assets/ops-delivery.js?v=20261015-creative-action-layout"></script>
-<script src="assets/campaigns.js?v=20261020-inherit-no-icon"></script>
-<script src="assets/theme.js?v=20261105-light-only"></script>
+<script src="assets/campaigns.js?v=20261208"></script>
+<script src="assets/theme.js?v=20261123-v11-scope"></script>
 <script>
 (function(){
   var pop=document.createElement('div');pop.className='tip-popup';document.body.appendChild(pop);
@@ -373,8 +368,7 @@
 <script>FilePreviews.install(App, DB, 'ops');</script>
 <script src="assets/ui-state.js?v=20261020-page-position"></script>
 <script src="assets/dsp-agreements.js"></script>
-<script src="assets/v1-agreement-preview.js"></script>
-<script src="assets/v1-core.js?v=20261106-no-log-page"></script>
-<script src="assets/v1-workflow.js?v=20261128-online-review"></script>
+<script src="assets/v1-workflow.js?v=20261208"></script>
+<script src="assets/v11-scope.js?v=ops-settings-tabs"></script>
 </body>
 </html>

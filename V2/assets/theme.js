@@ -1,8 +1,9 @@
 /* ===================================================================
-   共享品牌控制：固定浅色模式
+   共享主题控制：深色模式切换 + localStorage 持久化
    被 index / ssp / dsp 三个页面共用
    =================================================================== */
 (function(){
+  const KEY = 'ht-theme';
 
   /* ---------- 白标品牌：公司名 / Logo / 皮肤色 ---------- */
   function clamp(n){ return Math.max(0, Math.min(255, n)); }
@@ -25,7 +26,7 @@
       if(p.accent){
         bs.setProperty('--accent', p.accent);
         bs.setProperty('--accent-strong', shade(p.accent, -18));
-        bs.setProperty('--accent-soft', hexA(p.accent, .12));
+        bs.setProperty('--accent-soft', hexA(p.accent, document.body.classList.contains('dark') ? .18 : .12));
       }
       const name = document.querySelector('.brand .name');
       if(name && name.childNodes[0] && p.company) name.childNodes[0].nodeValue = p.company;
@@ -38,12 +39,4 @@
     }
   };
 
-  // Fixed light appearance; retain the original branding implementation above.
-  const fixedLight = () => {
-    if(document.body.classList.contains('dark')) document.body.classList.remove('dark');
-    document.querySelectorAll('[data-theme-btn]').forEach(button=>button.remove());
-  };
-  fixedLight();
-  window.toggleTheme = fixedLight;
-  new MutationObserver(fixedLight).observe(document.body,{attributes:true,attributeFilter:['class']});
 })();

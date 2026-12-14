@@ -140,7 +140,7 @@ const DB = {
   config: { sspShare:70, platformFee:30, dspMinRecharge:100, currency:'USD', audit:'manual' },
   // DSP 充值收款渠道配置（OPS 租户级）
   paymentChannels: {
-    wire:{id:'wire',name:'Wire Transfer',enabled:true,mode:'人工审核',accountName:'54Ads Operations Cyprus Ltd',bankName:'Bank of Cyprus Public Company Ltd',bankAddress:'51 Stassinos Street, Nicosia 2002, Cyprus',iban:'CY17 0020 0128 0000 0012 3456 7890',swift:'BCYPCY2N',routingNumber:'',bankCountry:'Cyprus',currency:'USD',intermediaryBank:'',referenceRule:'请填写充值订单号作为付款附言',minAmount:100,arrival:'1–3 个工作日',updatedAt:'2026-08-19 10:28',updatedBy:'Mia · OPS 财务',lastTestedAt:'2026-08-19 10:27'}
+    wire:{id:'wire',name:'Wire Transfer',enabled:true,mode:'人工审核',accountName:'Admarq Demo Beneficiary',bankName:'Demo Bank',bankAddress:'Demo address',iban:'DEMO000000000000',swift:'DEMOXX00',routingNumber:'',bankCountry:'Cyprus',currency:'USD',intermediaryBank:'',minAmount:100,arrival:'1–3 个工作日',updatedAt:'2026-08-19 10:28',updatedBy:'Mia · OPS 财务',lastTestedAt:'2026-08-19 10:27'}
   },
   // 收入分成规则（从 SSP 迁移至 Admin 统一管理）
   shareRules: [
@@ -618,7 +618,7 @@ const App = {
       }
       const campaigns=Array.isArray(dsp.campaigns)?dsp.campaigns:[],creatives=Array.isArray(dsp.creatives)?dsp.creatives:[];
       const spend=campaigns.reduce((sum,item)=>sum+Number(item.spend||0),0),imps=campaigns.reduce((sum,item)=>sum+Number(item.imps||0),0),clicks=campaigns.reduce((sum,item)=>sum+Number(item.clicks||0),0);
-      Object.assign(target,{dspLinked:true,hasAdvertiserSubject:!!membership,advertiserSubjectId:subjectId,advertiserSubjectName:subjectName,org:subjectName,contact:[account.firstName,account.lastName].filter(Boolean).join(' ')||target.contact||'',email:account.email||target.email||'',user:account.email||target.user||session||'',country:account.country||target.country||'—',businessType:account.businessType||target.businessType||'未声明',geo:account.country||target.geo||'—',balance:Number(dsp.balance||0),spend,spend30:spend,imps,clicks,items:creatives.length,kycStatus:account.identityVerified?'verified':account.verificationStatus==='review'?'review':account.verificationStatus==='rejected'?'rejected':'pending',legalName:account.companyName||subjectName,kycEmail:account.email||target.kycEmail||'—'});
+      Object.assign(target,{dspLinked:true,hasAdvertiserSubject:!!membership,advertiserSubjectId:subjectId,advertiserSubjectName:subjectName,org:subjectName,contact:[account.firstName,account.lastName].filter(Boolean).join(' ')||target.contact||'',email:account.email||target.email||'',user:target.user||account.email||session||'',country:account.country||target.country||'—',businessType:account.businessType||target.businessType||'未声明',geo:account.country||target.geo||'—',balance:Number(dsp.balance||0),bonusBalance:Number(dsp.bonusBalance||0),spend,spend30:spend,imps,clicks,items:creatives.length,kycStatus:account.identityVerified?'verified':account.verificationStatus==='review'?'review':account.verificationStatus==='rejected'?'rejected':'pending',legalName:account.companyName||subjectName,kycEmail:account.email||target.kycEmail||'—'});
       this.save();return target;
     }catch(e){console.warn('DSP 广告主主体同步失败',e);return null;}
   },
@@ -649,7 +649,7 @@ const App = {
       tenant.dspLinked=true;
       const advertiserId=`DSP-${tenant.id}`;
       let advertiser=DB.advertisers.find(a=>a.dspLinked&&a.tenantId===tenant.id)||DB.advertisers.find(a=>a.id===advertiserId);
-      const advertiserData={id:advertiserId,name:account.companyName||tenant.org||account.email||'DSP 广告主',cat:account.businessType||tenant.businessType||'未分类',dept:'DSP 广告主',sales:'—',telegram:'',note:'由 DSP 账户同步',status:tenant.status==='suspended'?'disabled':'active',balance:Number(dsp.balance||0),spend:Number(tenant.spend||0),imps:Number(tenant.imps||0),clicks:Number(tenant.clicks||0),created:tenant.created||new Date().toISOString().slice(0,10),kycStatus:account.identityVerified?'verified':account.verificationStatus==='review'?'review':account.verificationStatus==='rejected'?'rejected':tenant.kycStatus||'pending',kycType:'company',legalName:account.companyName||tenant.legalName||tenant.org,dspLinked:true,tenantId:tenant.id};
+      const advertiserData={id:advertiserId,name:account.companyName||tenant.org||account.email||'DSP 广告主',cat:account.businessType||tenant.businessType||'未分类',dept:'DSP 广告主',sales:'—',telegram:'',note:'由 DSP 账户同步',status:tenant.status==='suspended'?'disabled':'active',balance:Number(dsp.balance||0),bonusBalance:Number(dsp.bonusBalance||0),spend:Number(tenant.spend||0),imps:Number(tenant.imps||0),clicks:Number(tenant.clicks||0),created:tenant.created||new Date().toISOString().slice(0,10),kycStatus:account.identityVerified?'verified':account.verificationStatus==='review'?'review':account.verificationStatus==='rejected'?'rejected':tenant.kycStatus||'pending',kycType:'company',legalName:account.companyName||tenant.legalName||tenant.org,dspLinked:true,tenantId:tenant.id};
       if(!advertiser){advertiser={...advertiserData};DB.advertisers.push(advertiser);}else Object.assign(advertiser,advertiserData,{id:advertiser.id});
       let changed=false;
       const clone=value=>JSON.parse(JSON.stringify(value||{}));
@@ -1226,7 +1226,7 @@ const App = {
   setKycQueryResult(id,kind,value){
     const t=DB.tenants.find(x=>x.id===id)||DB.advertisers.find(x=>x.id===id);if(!t||t.kycStatus!=='review'||!['whitelist','sanctions'].includes(kind)||!['','passed','failed'].includes(value))return;
     const key=kind==='whitelist'?'kycWhitelist':'kycSanctions';t[key]={status:!value?'pending':kind==='whitelist'?value:value==='passed'?'clear':'hit',source:'demo-ops',checkedAt:new Date().toISOString()};
-    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A){A[kind==='whitelist'?'companyWhitelist':'companySanctions']={...t[key]};localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
+    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A&&window.V1Workflow.keyMatch(t,data)){A[kind==='whitelist'?'companyWhitelist':'companySanctions']={...t[key]};localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
     this.save();const panel=document.getElementById('kycQueryPanel-'+kind+'-'+id);if(panel){panel.outerHTML=kind==='whitelist'?this.whitelistReviewContent(t):this.sanctionsReviewContent(t);document.getElementById('kycQuery-'+kind+'-'+id)?.querySelector('input:checked')?.focus();}
   },
   kycQueriesBlockApproval(t,status){if(status!=='verified'||t.kycType!=='company'||t.type==='ssp')return false;if(t.kycWhitelist?.status!=='passed'){this.toast(t.kycWhitelist?.status==='failed'?'白名单查询不通过，不能通过认证':'请先选择白名单查询结果','warn');return true;}if(!['clear','hit','edd'].includes(t.kycSanctions?.status)){this.toast('请先选择制裁名单查询结果','warn');return true;}return false;},
@@ -1238,7 +1238,7 @@ const App = {
   startSanctionsDueDiligence(id){
     const t=DB.tenants.find(x=>x.id===id)||DB.advertisers.find(x=>x.id===id);if(!t||t.kycSanctions?.status!=='hit'||t.kycStatus!=='review')return;
     t.kycSanctions={...t.kycSanctions,status:'edd'};t.kycOpinion='制裁名单筛查命中，已转入增强尽调，暂不通过认证';
-    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A){A.companySanctions={...t.kycSanctions};A.identityVerified=false;A.verificationStatus='review';A.verificationReviewReason=t.kycOpinion;localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
+    if(t.dspLinked){try{const data=JSON.parse(localStorage.getItem('ht-dsp')||'null'),A=data?.profile?.account;if(A&&window.V1Workflow.keyMatch(t,data)){A.companySanctions={...t.kycSanctions};A.identityVerified=false;A.verificationStatus='review';A.verificationReviewReason=t.kycOpinion;localStorage.setItem('ht-dsp',JSON.stringify(data));}}catch{}}
     this.save();this.closeModal();this.go(this.cur);this.toast('已转入增强尽调');
   },
   sanctionsBlocksApproval(t,status){if(status==='verified'&&['hit','edd'].includes(t.kycSanctions?.status)){this.toast(t.kycSanctions.status==='edd'?'增强尽调尚未完成，不能通过认证':'命中制裁名单，请拒绝认证或转入增强尽调','warn');return true;}return false;},
@@ -1527,7 +1527,11 @@ const App = {
   slug(s){ return (s||'').toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,12)||'tenant'; },
   submitTenant(){
     const w=this.wiz, T=TYPE[w.type];
-    const id='T-'+(10020+DB.tenants.length+Math.floor(Math.random()*30));
+    const accountKey=String(w.user||'').trim().toLowerCase();
+    if(DB.tenants.some(item=>item.type===w.type&&[item.user,item.email].some(value=>String(value||'').toLowerCase()===accountKey))){
+      this.toast('登录账号已存在，请使用其他账号','warn');return;
+    }
+    const id=window.V1Workflow.nextId('T',DB.tenants,10020);
     const base={ id, type:w.type, customerType:w.type==='dsp'?(w.customerType||'direct'):undefined, commissionRate:w.type==='dsp'&&w.customerType==='agency'?Number(w.commissionRate):0, org:w.org, contact:w.contact, email:w.email, user:w.user, plan:w.plan, status:'pending', created:'2026-07-15', lastLogin:'—', geo:w.geo||'—', sales:w.type==='dsp'&&w.customerType!=='agency'?'':w.sales||'', note:w.note||'', forcePwd:w.force!==false, mailSent:!!w.mail, tempPwd:w.pwd };
     Object.assign(base, w.type==='dsp' ? {balance:0,spend30:0,items:0,kycStatus:'pending',kycType:'company',legalName:w.org,country:'—',businessType:'未声明',taxId:'—',kycOpinion:'尚未提交认证材料',kycDocs:[]} : {revenue30:0,sites:0,fill:0,ecpm:0});
     DB.tenants.unshift(base);
@@ -1735,7 +1739,7 @@ const App = {
     const e=v=>this.kycFileEsc(v||''),editable=t.type==='dsp'&&t.kycStatus==='review',docType=t.kycDocumentType||'passport';
     const countries=[['CN','中国'],['US','美国'],['GB','英国'],['CY','塞浦路斯'],['DE','德国'],['FR','法国'],['ES','西班牙'],['BR','巴西'],['JP','日本'],['SG','新加坡'],['AE','阿联酋'],['OTHER','其他国家 / 地区']];
     if(!editable)return `<div class="form-section"><div class="form-section-title">法人代表身份证明</div><div class="kv-row"><span class="kv-k">证件类型</span><span class="kv-v">${docType==='idcard'?'法人身份证':'法人护照'}</span></div><div class="kv-row"><span class="kv-k">证件签发国家 / 地区</span><span class="kv-v">${e(t.kycIssuingCountry)||'—'}</span></div><div class="kv-row"><span class="kv-k">证件号码</span><span class="kv-v mono">${e(t.kycDocumentNumber)||'—'}</span></div></div>`;
-    return `<div class="form-section ops-representative"><div class="form-section-title">法人代表身份证明 <span class="badge blue">运营可填写</span></div><p class="cell-sub">运营人员可根据客户提供的材料补充法人证件信息，并上传或替换身份证明文件。</p><div class="ops-rep-choice-grid"><label class="ops-rep-choice ${docType==='passport'?'selected':''}"><input type="radio" name="opsRepDocType" value="passport" ${docType==='passport'?'checked':''}><span>${svg('<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 16h8"/>')}</span><span><b>法人护照</b><small>填写护照号码</small></span></label><label class="ops-rep-choice ${docType==='idcard'?'selected':''}"><input type="radio" name="opsRepDocType" value="idcard" ${docType==='idcard'?'checked':''}><span>${svg('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M13 10h5M13 14h5M6 16h4"/>')}</span><span><b>法人身份证</b><small>填写身份证号码</small></span></label></div><div class="ops-rep-fields"><div class="field"><label>证件签发国家 / 地区 <span class="req">*</span></label><select class="select" id="opsRepIssuingCountry">${countries.map(([value,label])=>`<option value="${value}" ${String(t.kycIssuingCountry||t.country||'')===value?'selected':''}>${label}</option>`).join('')}</select></div><div class="field"><label>法人证件号码 <span class="req">*</span></label><input class="input" id="opsRepDocumentNumber" value="${String(t.kycDocumentNumber??'').trim()&&String(t.kycDocumentNumber).trim()!=='—'?e(t.kycDocumentNumber):''}" placeholder="请输入法人代表证件号码"></div></div><div class="ops-rep-actions"><button type="button" class="btn btn-primary" onclick="App.saveOpsRepresentative('${e(t.id)}')">${svg(I.check)}保存法人信息</button></div></div>`;
+    return `<div class="form-section ops-representative"><div class="form-section-title">法人代表身份证明 <span class="badge blue">运营可填写</span></div><p class="cell-sub">运营人员可根据客户提供的材料补充法人证件信息，并上传或替换身份证明文件。</p><div class="ops-rep-choice-grid"><label class="ops-rep-choice ${docType==='passport'?'selected':''}"><input type="radio" name="opsRepDocType" value="passport" ${docType==='passport'?'checked':''}><span>${svg('<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 16h8"/>')}</span><span><b>法人护照</b><small>填写护照号码</small></span></label><label class="ops-rep-choice ${docType==='idcard'?'selected':''}"><input type="radio" name="opsRepDocType" value="idcard" ${docType==='idcard'?'checked':''}><span>${svg('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M13 10h5M13 14h5M6 16h4"/>')}</span><span><b>法人身份证</b><small>填写身份证号码</small></span></label></div><div class="ops-rep-fields"><div class="field"><label>证件签发国家 / 地区 <span class="req">*</span></label><select class="select" id="opsRepIssuingCountry">${countries.map(([value,label])=>`<option value="${value}" ${String(t.kycIssuingCountry||t.country||'')===value?'selected':''}>${label}</option>`).join('')}</select></div><div class="field"><label>法人证件号码 <span class="req">*</span></label><input class="input" id="opsRepDocumentNumber" value="${e(t.kycDocumentNumber)}" placeholder="请输入法人代表证件号码"></div></div><div class="ops-rep-actions"><button type="button" class="btn btn-primary" onclick="App.saveOpsRepresentative('${e(t.id)}')">${svg(I.check)}保存法人信息</button></div></div>`;
   },
   saveOpsRepresentative(id,rerender=true){
     const t=DB.tenants.find(x=>x.id===id);if(!t||t.type!=='dsp'||t.kycType!=='company'||t.kycStatus!=='review'||!document.getElementById('opsRepDocumentNumber'))return false;
@@ -1778,7 +1782,7 @@ const App = {
     }catch(error){}
   },
   opsKycDocumentRows(t){
-    const docs=t.kycDocs||[],files=t.kycDocFiles||[],editable=t.kycType==='company'&&t.type!=='ssp'&&t.kycStatus!=='verified';
+    const docs=t.kycDocs||[],files=t.kycDocFiles||[],editable=t.type==='dsp'&&t.kycType==='company'&&t.kycStatus==='review';
     const rows=docs.map((name,index)=>({name,index,type:String(name).split(' · ')[0]||'企业认证文件'}));
     const required=[['公司注册证书',/公司注册|营业执照/i],['董事 / 被授权人政府签发身份证件',/董事|被授权人/i],['银行账户证明（对公收款主体一致性校验）',/银行账户证明/i]];
     if(t.kycOperatorRole==='agent')required.push(['授权委托书',/授权委托书/i]);
@@ -1790,24 +1794,24 @@ const App = {
     }).join('');
   },
   async uploadOpsKycDocument(id,index,input){
-    const t=DB.tenants.find(x=>x.id===id)||DB.advertisers.find(x=>x.id===id),file=input.files?.[0];
-    if(!t||t.type==='ssp'||t.kycType!=='company'||t.kycStatus==='verified'||!file)return;
+    const t=DB.tenants.find(x=>x.id===id),file=input.files?.[0];
+    if(!t||t.type!=='dsp'||t.kycType!=='company'||t.kycStatus!=='review'||!file)return;
+    this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);this.saveOpsBankAccount(id,false);
     if(file.size>10*1024*1024){this.toast('单个文件不能超过 10 MB','warn');input.value='';return;}
     if(!['image/jpeg','image/png','application/pdf'].includes(file.type)){this.toast('仅支持 JPG、PNG 或 PDF 文件','warn');input.value='';return;}
-    const isTenant=DB.tenants.includes(t),type=input.dataset.documentType||'企业认证文件',opinion=document.getElementById(isTenant?'dspKycOpinion':'advKycOpinion')?.value;
-    if(isTenant&&t.kycStatus==='review'&&(!window.V1Workflow?.permitted||window.V1Workflow.permitted('customer'))){this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);this.saveOpsBankAccount(id,false);}
+    const type=input.dataset.documentType||'企业认证文件',opinion=document.getElementById('dspKycOpinion')?.value;
     this._uploading=true;
     try{
       if(!window.FilePreviews?.put)throw new Error('file storage unavailable');
       const fileId=await window.FilePreviews.put(file),uploadedAt=new Date().toLocaleString('sv-SE').slice(0,16);
       t.kycDocs=t.kycDocs||[];
       const files=Array.from({length:t.kycDocs.length},(_,index)=>t.kycDocFiles?.[index]||{name:t.kycDocs[index]});
-      const meta={name:file.name,size:file.size,type:file.type,fileId,source:'ops-assisted',documentType:type,uploadedAt,uploadedBy:localStorage.getItem('54ads_session_ops')||'演示账号'};
+      const meta={name:file.name,size:file.size,type:file.type,fileId,source:'ops-assisted',documentType:type,uploadedAt,uploadedBy:'当前审核员'};
       if(Number.isInteger(index)&&index>=0&&index<t.kycDocs.length){files[index]=meta;t.kycDocs[index]=`${type} · ${file.name}`;}
       else{files.push(meta);t.kycDocs.push(`${type} · ${file.name}`);}
       t.kycDocFiles=files;
       if(opinion!==undefined)t.kycOpinion=opinion;
-      if(isTenant)this.syncOpsAssistedKycToDsp(t);this.save();if(isTenant)this.openDspKyc(id);else this.openAdvKyc(id);this.toast('企业认证资料已上传');
+      this.syncOpsAssistedKycToDsp(t);this.save();this.openDspKyc(id);this.toast('企业认证资料已上传');
     }catch(error){this.toast('文件保存失败，请检查浏览器存储空间后重试','warn');}
     finally{this._uploading=false;input.value='';}
   },
@@ -2810,7 +2814,7 @@ const App = {
   },
   openAdvKyc(id){
     const a=DB.advertisers.find(x=>x.id===id);if(!a)return;
-    const docs=this.opsKycDocumentRows(a);
+    const docs=(a.kycDocs||[]).map((d,i)=>`<div class="kv-row"><span class="kv-k">${this.kycFileEsc(d)}</span><span class="kv-v"><span class="badge green">已上传</span> <button class="btn btn-subtle btn-sm" onclick="App.previewKycDoc('${a.id}',${i})">预览</button></span></div>`).join('')||'<div class="empty" style="padding:22px">暂无额外企业文件</div>';
     this.modal(`<div class="modal-head"><div><h3>广告主身份认证</h3><p>${a.name} · ${a.id}</p></div><div class="spacer"></div>${this.advKycBadge(a.kycStatus)}<button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div><div class="modal-body">
       ${this.advertiserSubjectReviewContent(a)}
       <div class="form-section"><div class="form-section-title">认证主体</div><div class="kv-row"><span class="kv-k">认证类型</span><span class="kv-v">${a.kycType==='individual'?'个人认证':'公司认证'}</span></div><div class="kv-row"><span class="kv-k">主体名称</span><span class="kv-v">${a.legalName||a.name}</span></div>${a.kycType==='company'?`<div class="kv-row"><span class="kv-k">公司注册编号</span><span class="kv-v mono">${a.registrationNo||'—'}</span></div>`:`<div class="kv-row"><span class="kv-k">生日</span><span class="kv-v">${a.birthDate||'—'}</span></div>`}<div class="kv-row"><span class="kv-k">国家 / 地区</span><span class="kv-v">${a.country||'—'}</span></div><div class="kv-row"><span class="kv-k">声明业务类型</span><span class="kv-v">${a.businessType||a.cat||'—'}</span></div><div class="kv-row"><span class="kv-k">税务识别号</span><span class="kv-v mono">${a.taxId||'—'}</span></div><div class="kv-row"><span class="kv-k">证件类型</span><span class="kv-v">${a.kycDocumentType==='idcard'?'身份证':'护照'}</span></div><div class="kv-row"><span class="kv-k">证件号码</span><span class="kv-v mono">${a.kycDocumentNumber||'—'}</span></div><div class="kv-row"><span class="kv-k">证件签发国家 / 地区</span><span class="kv-v">${a.kycIssuingCountry||'—'}</span></div>${a.kycType==='company'?`<div class="kv-row"><span class="kv-k">操作人身份</span><span class="kv-v">${a.kycOperatorRole==='agent'?'授权代理人':'法人本人'}</span></div>`:''}</div>
@@ -2869,6 +2873,7 @@ const App = {
         <div class="field"><label>客户付款凭证</label>
           <div class="upload-drop" onclick="App.toast('选择凭证文件（演示）')"><span class="up-ico">${svg(I.upload)}</span><div><b>上传付款凭证</b><div class="cell-sub">支持 JPG / PNG / PDF</div></div></div>
         </div>
+        <div class="field"><label>提交时间</label><input class="input mono" id="advRcDate" value="${this.nowDateTime()}" readonly></div>
         <div class="field" style="margin-bottom:0"><label>备注</label><textarea class="input" id="advRcNote" rows="2" placeholder="选填"></textarea></div>
       </div>
       <div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">取消</button><button class="btn btn-primary" onclick="App.submitAdvRecharge()">${svg(I.check)}提交充值申请</button></div>`);
@@ -2897,8 +2902,8 @@ const App = {
   refundableBalance(a){return Math.max(0,Number(a?.balance||0)-Number(a?.bonusBalance||0)-this.pendingRefundAmount(a?.id));},
   syncRefundToDsp(r,deductBalance=false){
     try{
-      const dsp=JSON.parse(localStorage.getItem('ht-dsp')||'null');if(!dsp){localStorage.setItem('admarq-active-dsp-advertiser',r.advertiserId);return false;}dsp.refunds=dsp.refunds||[];
-      const profile=dsp.profile=dsp.profile||{},account=profile.account=profile.account||{},existing=dsp.refunds.find(x=>x.id===r.id);if(!account.advertiserId&&!account.tenantId)account.tenantId=r.advertiserId;localStorage.setItem('admarq-active-dsp-advertiser',r.advertiserId);
+      const dsp=JSON.parse(localStorage.getItem('ht-dsp')||'null');const owner=this.refundAccount(r.advertiserId);if(!dsp||!owner||!window.V1Workflow.keyMatch(owner,dsp))return false;dsp.refunds=dsp.refunds||[];
+      const existing=dsp.refunds.find(x=>x.id===r.id);
       const item={id:r.id,advertiserId:r.advertiserId||'',advertiser:r.advertiser||'',date:r.time,amount:Number(r.amount)||0,currency:r.currency||'USD',method:'Wire Transfer',status:r.status,reason:r.reason||'',note:r.note||'',accountName:r.accountName||'',bankName:r.bankName||'',bankCountry:r.bankCountry||'',bankAddress:r.bankAddress||'',iban:r.iban||'',swift:r.swift||'',reviewer:r.reviewer||'',reviewTime:r.reviewedAt||'—',reviewOpinion:r.reviewOpinion||'',bankReference:r.bankReference||''};
       existing?Object.assign(existing,item):dsp.refunds.unshift(item);if(deductBalance&&!r.dspBalanceDeducted){dsp.balance=Math.max(0,+(Number(dsp.balance||0)-Number(r.amount||0)).toFixed(2));r.dspBalanceDeducted=true;}localStorage.setItem('ht-dsp',JSON.stringify(dsp));return true;
     }catch(error){return false;}
@@ -2917,11 +2922,11 @@ const App = {
   },
   submitAdvRefund(id){
     const a=this.refundAccount(id);if(!a)return;const amount=Number(document.getElementById('refundAmount')?.value||0),available=this.refundableBalance(a);
-    if(amount<=0){this.toast('请输入有效的退款金额','warn');return;}if(amount>available){this.toast(`退款金额不能超过可退款余额 ${fmtMoney(available)}`,'warn');return;}
+    if(!Number.isFinite(amount)||amount<=0||+amount.toFixed(2)!==amount){this.toast('请输入有效的退款金额','warn');return;}if(amount>available){this.toast(`退款金额不能超过可退款余额 ${fmtMoney(available)}`,'warn');return;}
     const accountName=(document.getElementById('refundAccountName')?.value||'').trim(),bankName=(document.getElementById('refundBankName')?.value||'').trim(),iban=(document.getElementById('refundIban')?.value||'').trim(),swift=(document.getElementById('refundSwift')?.value||'').trim().toUpperCase(),bankCountry=(document.getElementById('refundBankCountry')?.value||'').trim(),bankAddress=(document.getElementById('refundBankAddress')?.value||'').trim();
     const now=new Date().toLocaleString('sv-SE').slice(0,16),name=this.refundAccountName(a),reason=document.getElementById('refundReason')?.value||'其他';
     const refund={id:`RF-${String(Date.now()).slice(-8)}`,advertiserId:a.id,advertiser:name,amount:+amount.toFixed(2),currency:'USD',method:'Wire Transfer',reason,applicant:'当前 OPS 操作员',time:now,status:'pending_review',accountName,bankName,bankCountry,bankAddress,iban,swift,note:(document.getElementById('refundNote')?.value||'').trim()};DB.refunds.unshift(refund);
-    this.syncRefundToDsp(refund);this.save();this.closeModal();if(document.getElementById('dspBody'))this.renderDsp();this.toast(`已为 ${name} 发起 ${fmtMoney(amount)} 退款，待财务审核`);
+    this.save();this.syncRefundToDsp(refund);this.closeModal();if(document.getElementById('dspBody'))this.renderDsp();this.toast(`已为 ${name} 发起 ${fmtMoney(amount)} 退款，待财务审核`);
   },
   openAdvEdit(id){
     const a = DB.advertisers.find(x=>x.id===id); if(!a) return;
@@ -3136,12 +3141,29 @@ const App = {
   applyAuditDecision(t,status,note,reviewedAt,reviewer){
     t.status=status;t.note=note;t.reviewMode='manual';t.reviewer=reviewer;t.reviewedAt=reviewedAt;
     const ad=DB.ads.find(x=>x.id===t.adId);if(ad){ad.status=status==='approved'?'active':'rejected';if(status==='rejected'){ad.rejectReason=note||'创意未通过平台审核，请修改后重新提交。';ad.reviewRound=ad.reviewRound||1;}else ad.rejectReason='';}
-    return this.syncDspAuditResult(t,status);
+    if(!this.syncDspAuditResult(t,status))return false;
+    const creative=(DB.creatives||[]).find(item=>item.id===t.adId);
+    if(creative){
+      if(creative.pendingVersion&&status==='approved'){
+        Object.assign(creative,creative.pendingVersion);
+        delete creative.pendingVersion;
+        delete creative.changeStatus;
+        creative.status='active';
+      }else if(creative.pendingVersion){
+        Object.assign(creative.pendingVersion,{status:'rejected',rejectReason:note});
+        creative.changeStatus='rejected';
+      }else creative.status=status==='approved'?'active':'rejected';
+      creative.rejectReason=status==='rejected'?(note||'审核未通过'):'';
+      creative.auditStatus=status;
+      creative.reviewer=reviewer;
+      creative.reviewedAt=reviewedAt;
+    }
+    return true;
   },
   confirmBatchAudit(){
     const draft=this.batchAuditDraft,tasks=this.batchAuditTasks();if(!draft||!tasks.length){this.closeModal();this.toast('批量审核任务已失效，请重新选择','warn');return;}
     const reviewer=localStorage.getItem('54ads_session_ops')||'当前审核员',reviewedAt=this.nowDateTime();let done=0,synced=0,skipped=0;
-    tasks.forEach(t=>{if(t.dspLinked&&!this.dspAuditIsCurrent(t)){skipped++;return;}const ok=this.applyAuditDecision(t,draft.status,draft.note,reviewedAt,reviewer);done++;if(t.dspLinked&&ok) synced++;});
+    tasks.forEach(t=>{if(t.dspLinked&&!this.dspAuditIsCurrent(t)){skipped++;return;}const ok=this.applyAuditDecision(t,draft.status,draft.note,reviewedAt,reviewer);if(!ok){skipped++;return;}done++;if(t.dspLinked) synced++;});
     if(done){DB.logs=DB.logs||[];DB.logs.unshift({time:reviewedAt,actor:reviewer,action:draft.status==='approved'?'批量通过广告':'批量拒绝广告',target:`${done} 条审核任务`,ip:'203.0.113.5'});this.save();}
     this.auditSelection=new Set();this.batchAuditDraft=null;this.closeModal();this.renderAudit();
     const result=draft.status==='approved'?'通过':'拒绝';this.toast(`已批量${result} ${done} 条${synced?`，${synced} 条已同步至 DSP`:''}${skipped?`，跳过 ${skipped} 条已更新创意`:''}`,skipped?'warn':'info');
@@ -4093,13 +4115,13 @@ const App = {
   /* ====== 财务管理（充值管理 + 退款管理 + 消耗明细 + 收款配置） ====== */
   view_finance(){
     return `
-    <div class="page-head"><div><h1>财务管理</h1><p>统一管理 DSP 充值与退款、收款渠道及消耗明细</p></div></div>
+    <div class="page-head"><div><h1>财务管理</h1><p>统一管理 DSP 充值与退款、收款渠道</p></div></div>
     <div class="segment" id="finTabs" style="margin-bottom:18px">
-      ${[['recharge','充值管理'],['refund','退款管理'],['consume','消耗明细'],['payment_config','收款配置']].map((t,i)=>`<button class="${i===0?'active':''}" onclick="App.setFinTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
+      ${[['recharge','充值管理'],['refund','退款管理'],['payment_config','收款配置']].map((t,i)=>`<button class="${i===0?'active':''}" onclick="App.setFinTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
     </div>
     <div id="finContent"></div>`;
   },
-  after_finance(){ if(!['recharge','refund','consume','payment_config'].includes(this.finTab))this.finTab='recharge'; this.renderFinTab(this.finTab); },
+  after_finance(){ if(!['recharge','refund','payment_config'].includes(this.finTab))this.finTab='recharge'; this.renderFinTab(this.finTab); },
   setFinTab(btn, tab){
     btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
@@ -4111,12 +4133,6 @@ const App = {
       ? `<div class="card"><div class="card-head"><div><h3>DSP 收款渠道</h3><div class="cell-sub" style="margin-top:4px">当前仅支持 Wire Transfer；配置启用后，DSP 充值页面将展示银行电汇信息</div></div><div class="spacer"></div><span class="badge blue">租户级配置</span></div><div class="table-wrap"><table class="roomy"><thead><tr><th style="min-width:190px">支付渠道</th><th style="min-width:240px">收款配置</th><th style="min-width:120px">处理方式</th><th class="num" style="min-width:110px">最低充值</th><th style="min-width:100px">状态</th><th style="min-width:190px">最后更新</th><th class="act" style="min-width:250px">操作</th></tr></thead><tbody id="paymentConfigBody"></tbody></table></div></div>`
       : tab==='refund'
       ? `<div class="card"><div class="card-head"><div><h3>退款申请</h3><div class="cell-sub" style="margin-top:4px">查看并审核广告主余额退款申请</div></div><div class="spacer"></div><select class="select" id="refundStatusFilter" style="width:135px" onchange="App.pages.refund=1;App.renderRefunds()"><option value="">全部状态</option><option value="pending_review">待审核</option><option value="completed">已完成</option><option value="rejected">已拒绝</option></select><input class="input" id="refundSearch" style="width:210px" placeholder="搜索退款单号 / 广告主" oninput="App.pages.refund=1;App.renderRefunds()"><span class="cell-sub" id="refundPending"></span></div><div class="table-wrap"><table class="roomy"><thead><tr><th>退款单号</th><th>广告主</th><th class="num">退款金额</th><th>收款方式</th><th>退款原因</th><th>提交时间</th><th>状态</th><th class="act">操作</th></tr></thead><tbody id="refundBody"></tbody></table></div><div id="refundPager"></div></div>`
-      : tab==='consume'
-      ? `<div class="card"><div class="card-head"><h3>消耗明细</h3><div class="spacer"></div>
-          <input class="input" id="consSearch" style="width:180px" placeholder="搜索广告主名称" oninput="App.renderConsume()">
-          </div>
-          <div class="table-wrap"><table><thead><tr><th>时间</th><th>广告主名称</th><th>广告活动 ID</th><th class="num">扣款金额</th><th class="num">扣后余额</th></tr></thead><tbody id="consBody"></tbody></table></div>
-          <div id="consumePager"></div></div>`
       : `<div class="card"><div class="card-head"><h3>充值订单</h3><div class="spacer"></div>
           <select class="select" id="rcMethodFilter" style="width:140px;margin-right:8px" onchange="App.pages.recharge=1;App.renderRecharge()"><option value="">全部付款方式</option><option value="manual">手动充值</option><option value="wire">Wire Transfer</option></select>
           <select class="select" id="rcStatusFilter" style="width:180px;margin-right:8px" onchange="App.setRechargeStatusSelect(this.value)">${this.rechargeStatusOptions().map(x=>`<option value="${x[0]}" ${(this.rcFilter||'')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
@@ -4124,12 +4140,12 @@ const App = {
           <span class="cell-sub" id="rcPending"></span></div>
           <div class="table-wrap"><table><thead><tr><th>流水 ID</th><th>广告主名称</th><th>付款方式</th><th class="num">充值金额</th><th>支付结果来源</th><th>提交时间</th><th>订单状态</th><th class="act">操作</th></tr></thead><tbody id="rcBody"></tbody></table></div>
           <div id="rechargePager"></div></div>`;
-    if(tab==='payment_config') this.renderPaymentConfig(); else if(tab==='refund') this.renderRefunds(); else if(tab==='consume') this.renderConsume(); else this.renderRecharge();
+    if(tab==='payment_config') this.renderPaymentConfig(); else if(tab==='refund') this.renderRefunds(); else this.renderRecharge();
   },
   paymentChannelComplete(c){
     if(!c)return false;
     const common=Number(c.minAmount)>=100;
-    return common&&['accountName','bankName','bankAddress','iban','swift','bankCountry','currency','referenceRule'].every(k=>String(c[k]||'').trim());
+    return common&&['accountName','bankName','bankAddress','iban','swift','bankCountry','currency'].every(k=>String(c[k]||'').trim());
   },
   paymentSecret(v){const s=String(v||'');return s?`••••••••${s.slice(-4)}`:'—';},
   paymentChannelSummary(c){
@@ -4151,20 +4167,20 @@ const App = {
   paymentConfigRows(c){
     const v=x=>x||'<span class="cell-sub">—</span>';
     const common=`<div class="kv-row"><span class="kv-k">处理方式</span><span class="kv-v">${c.mode}</span></div><div class="kv-row"><span class="kv-k">最低充值金额</span><span class="kv-v">${fmtMoney(c.minAmount)} USD</span></div><div class="kv-row"><span class="kv-k">到账时间</span><span class="kv-v">${v(c.arrival)}</span></div>`;
-    return `<div class="form-section-title">银行收款账户</div><div class="kv-row"><span class="kv-k">账户名称</span><span class="kv-v">${v(c.accountName)}</span></div><div class="kv-row"><span class="kv-k">银行名称</span><span class="kv-v">${v(c.bankName)}</span></div><div class="kv-row"><span class="kv-k">银行地址</span><span class="kv-v">${v(c.bankAddress)}</span></div><div class="kv-row"><span class="kv-k">IBAN / 账户号码</span><span class="kv-v mono">${v(c.iban)}</span></div><div class="kv-row"><span class="kv-k">SWIFT / BIC</span><span class="kv-v mono">${v(c.swift)}</span></div><div class="kv-row"><span class="kv-k">Routing Number</span><span class="kv-v mono">${v(c.routingNumber)}</span></div><div class="kv-row"><span class="kv-k">收款国家 / 地区</span><span class="kv-v">${v(c.bankCountry)}</span></div><div class="kv-row"><span class="kv-k">收款币种</span><span class="kv-v">${v(c.currency)}</span></div><div class="kv-row"><span class="kv-k">中转行信息</span><span class="kv-v">${v(c.intermediaryBank)}</span></div><div class="kv-row"><span class="kv-k">付款附言规则</span><span class="kv-v">${v(c.referenceRule)}</span></div>${common}`;
+    return `<div class="form-section-title">银行收款账户</div><div class="kv-row"><span class="kv-k">账户名称</span><span class="kv-v">${v(c.accountName)}</span></div><div class="kv-row"><span class="kv-k">银行名称</span><span class="kv-v">${v(c.bankName)}</span></div><div class="kv-row"><span class="kv-k">银行地址</span><span class="kv-v">${v(c.bankAddress)}</span></div><div class="kv-row"><span class="kv-k">IBAN / 账户号码</span><span class="kv-v mono">${v(c.iban)}</span></div><div class="kv-row"><span class="kv-k">SWIFT / BIC</span><span class="kv-v mono">${v(c.swift)}</span></div><div class="kv-row"><span class="kv-k">Routing Number</span><span class="kv-v mono">${v(c.routingNumber)}</span></div><div class="kv-row"><span class="kv-k">收款国家 / 地区</span><span class="kv-v">${v(c.bankCountry)}</span></div><div class="kv-row"><span class="kv-k">收款币种</span><span class="kv-v">${v(c.currency)}</span></div><div class="kv-row"><span class="kv-k">中转行信息</span><span class="kv-v">${v(c.intermediaryBank)}</span></div>${common}`;
   },
   openPaymentConfig(key,readonly=false){
     if(key!=='wire')return;
     const c=DB.paymentChannels.wire;if(!c)return;
     if(readonly){this.modal(`<div class="modal-head"><div><h3>${c.name} 收款配置</h3><p>敏感接口字段已脱敏展示</p></div><div class="spacer"></div>${c.enabled?'<span class="badge green">已启用</span>':'<span class="badge gray">已停用</span>'}<button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div><div class="modal-body">${this.paymentConfigRows(c)}<div class="form-section-title" style="margin-top:18px">变更记录</div><div class="kv-row"><span class="kv-k">最后更新</span><span class="kv-v">${c.updatedAt||'—'} · ${c.updatedBy||'—'}</span></div><div class="kv-row"><span class="kv-k">最近检查</span><span class="kv-v">${c.lastTestedAt||'尚未检查'}</span></div></div><div class="modal-foot"><button class="btn btn-ghost" onclick="App.testPaymentChannel('${key}')">检查配置</button><button class="btn btn-ghost" onclick="App.closeModal()">关闭</button><button class="btn btn-primary" onclick="App.openPaymentConfig('${key}',false)">编辑配置</button></div>`,true);return;}
     const e=v=>this.opsEsc(v||''),field=(id,label,value,type='text',extra='')=>`<div class="field"><label>${label} <span class="req">*</span></label><input class="input" id="${id}" type="${type}" value="${e(value)}" ${extra}></div>`,optional=(id,label,value)=>`<div class="field"><label>${label}</label><input class="input" id="${id}" value="${e(value)}"></div>`;
-    const form=`<div class="form-section-title">银行收款账户</div><div class="input-row">${field('pcAccount','账户名称',c.accountName)}${field('pcBank','银行名称',c.bankName)}</div><div class="input-row">${field('pcIban','IBAN / 账户号码',c.iban)}${field('pcSwift','SWIFT / BIC',c.swift)}</div><div class="input-row">${field('pcBankCountry','收款国家 / 地区',c.bankCountry)}${field('pcCurrency','收款币种',c.currency)}</div><div class="input-row">${optional('pcRouting','Routing Number',c.routingNumber)}${field('pcMin','最低充值金额（USD）',c.minAmount,'number','min="100"')}</div>${field('pcBankAddress','银行地址',c.bankAddress)}${optional('pcIntermediary','中转行信息',c.intermediaryBank)}${field('pcReference','付款附言规则',c.referenceRule)}`;
+    const form=`<div class="form-section-title">银行收款账户</div><div class="input-row">${field('pcAccount','账户名称',c.accountName)}${field('pcBank','银行名称',c.bankName)}</div><div class="input-row">${field('pcIban','IBAN / 账户号码',c.iban)}${field('pcSwift','SWIFT / BIC',c.swift)}</div><div class="input-row">${field('pcBankCountry','收款国家 / 地区',c.bankCountry)}${field('pcCurrency','收款币种',c.currency)}</div><div class="input-row">${optional('pcRouting','Routing Number',c.routingNumber)}${field('pcMin','最低充值金额（USD）',c.minAmount,'number','min="100"')}</div>${field('pcBankAddress','银行地址',c.bankAddress)}${optional('pcIntermediary','中转行信息',c.intermediaryBank)}`;
     this.modal(`<div class="modal-head"><div><h3>编辑 ${c.name} 收款配置</h3><p>敏感字段保存后将脱敏展示</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div><div class="modal-body">${form}</div><div class="modal-foot"><span class="cell-sub" style="margin-right:auto">配置保存后不会影响历史充值订单</span><button class="btn btn-ghost" onclick="App.closeModal()">取消</button><button class="btn btn-primary" onclick="App.savePaymentConfig('${key}')">保存配置</button></div>`,true);
   },
   savePaymentConfig(key){
     if(key!=='wire')return;
     const c=DB.paymentChannels.wire,g=id=>(document.getElementById(id)?.value||'').trim();if(!c)return;
-    Object.assign(c,{accountName:g('pcAccount'),bankName:g('pcBank'),iban:g('pcIban'),swift:g('pcSwift'),bankCountry:g('pcBankCountry'),currency:g('pcCurrency'),routingNumber:g('pcRouting'),minAmount:Number(g('pcMin'))||0,bankAddress:g('pcBankAddress'),intermediaryBank:g('pcIntermediary'),referenceRule:g('pcReference')});
+    Object.assign(c,{accountName:g('pcAccount'),bankName:g('pcBank'),iban:g('pcIban'),swift:g('pcSwift'),bankCountry:g('pcBankCountry'),currency:g('pcCurrency'),routingNumber:g('pcRouting'),minAmount:Number(g('pcMin'))||0,bankAddress:g('pcBankAddress'),intermediaryBank:g('pcIntermediary')});
     c.updatedAt='2026-08-19 15:30';c.updatedBy='当前 OPS 财务';
     const complete=this.paymentChannelComplete(c);if(!complete)c.enabled=false;
     this.save();this.closeModal();this.renderPaymentConfig();this.toast(complete?'收款配置已保存':'配置已保存为未启用状态，请补全必填信息且最低充值金额不低于 $100','warn');
@@ -4214,7 +4230,7 @@ const App = {
     try{
       const dsp=JSON.parse(localStorage.getItem('ht-dsp')||'null'); if(!dsp?.recharges)return;
       const profile=dsp.profile?.account||{},session=localStorage.getItem('54ads_session_dsp');
-      const tenant=DB.tenants.find(t=>t.type==='dsp'&&((session&&t.user===session)||(profile.email&&t.email===profile.email)));
+      const tenant=DB.tenants.find(t=>t.type==='dsp'&&window.V1Workflow.keyMatch(t,dsp));
       let changed=false;
       dsp.recharges.filter(p=>/wire|电汇/i.test(p.method||'')).forEach(p=>{
         const old=DB.recharges.find(r=>r.id===p.id&&r.dspLinked);
@@ -4222,7 +4238,7 @@ const App = {
         if(!old&&DB.recharges.some(r=>r.id===p.id))return;
         const status=p.status==='approved'?'completed':p.status==='pending'?(p.shot?'pending_review':'unpaid'):p.status;
         const baseAmount=Number(p.baseAmount??p.amount)||0,bonusAmount=Number(p.bonusAmount||0),creditedAmount=Number(p.creditedAmount??(baseAmount+bonusAmount));
-        const item={id:p.id,dspLinked:true,advertiserId:tenant?.id||'',adv:tenant?.org||profile.companyName||profile.email||'DSP 广告主',applicant:profile.email||session||'DSP 广告主',amount:baseAmount,baseAmount,bonusAmount,paymentMethod:'wire',orderSource:'DSP 充值账单',resultSource:'财务人工核验',time:p.date,status,voucher:p.shot||'',shotData:p.shotData||'',submissionId:p.submissionId||'',reason:p.reviewOpinion||'',reviewedAt:p.reviewTime==='—'?'':p.reviewTime||'',bankReference:p.id,payerName:profile.companyName||profile.email||'',balanceCredited:p.balanceCredited===true||p.status==='approved',actualAmount:p.status==='approved'?baseAmount:0,creditedAmount:p.status==='approved'?creditedAmount:0};
+        const item={id:p.id,dspLinked:true,advertiserId:tenant?.id||'',adv:tenant?.org||profile.companyName||profile.email||'DSP 广告主',applicant:profile.email||session||'DSP 广告主',amount:baseAmount,baseAmount,bonusAmount,paymentMethod:'wire',orderSource:'DSP 充值账单',resultSource:'财务人工核验',time:p.date,status,voucher:p.shot||'',shotData:p.shotData||'',shotFileId:p.shotFileId||'',shotMime:p.shotMime||'',submissionId:p.submissionId||'',reason:p.reviewOpinion||'',reviewedAt:p.reviewTime==='—'?'':p.reviewTime||'',bankReference:p.id,payerName:profile.companyName||profile.email||'',balanceCredited:p.balanceCredited===true||p.status==='approved',actualAmount:p.status==='approved'?baseAmount:0,creditedAmount:p.status==='approved'?creditedAmount:0};
         if(!old){DB.recharges.unshift(item);changed=true;}
         else if(Object.keys(item).some(k=>old[k]!==item[k])){Object.assign(old,item);changed=true;}
       });
@@ -4322,6 +4338,7 @@ const App = {
   },
   openRechargeVoucher(id){
     const r=DB.recharges.find(x=>x.id===id); if(!r) return;
+    if(r.shotFileId)return FilePreviews.preview({fileId:r.shotFileId,name:r.voucher,type:r.shotMime});
     const isPdf=/\.pdf$/i.test(r.voucher||'');
     this.modal(`
       <div class="modal-head"><div><h3>付款凭证预览</h3><p>${r.id} · ${this.rechargeText(r.adv)}</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div>
@@ -4381,6 +4398,7 @@ const App = {
           if(!dsp.txns.some(t=>t.rechargeId===id))dsp.txns.unshift({rechargeId:id,date:reviewedAt,type:'充值',method:'Wire Transfer',amount:credit,baseAmount:amount,bonusAmount:bonus});
         }
         localStorage.setItem('ht-dsp',JSON.stringify(dsp));
+        this.syncDspAdvertiserSubject();
         this.syncDspRecharges();
       }catch(e){this.toast('审核结果保存失败，请重试','warn');return;}
     }else{
@@ -4437,85 +4455,3 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 else App.init();
 
 window.addEventListener('storage',e=>{if(e.key==='ht-dsp'){App.syncDspRecharges();const auditChanged=App.syncDspCreativeAudits();if(auditChanged){App.applyAuditSecurityChecks();App.save();}if(App.cur==='finance'&&App.finTab==='recharge'&&document.getElementById('rcBody'))App.renderRecharge();else if(App.cur==='audit'&&document.getElementById('auditBody'))App.renderAudit();}});
-
-/* ===== RTA configuration center ===== */
-(()=>{
-  const A=App;
-  const adCenter=NAV.find(group=>group.group==='广告中心');
-  if(adCenter&&!adCenter.items.some(item=>item.id==='rta'))adCenter.items.push({id:'rta',label:'RTA 接入',ico:I.pulse,sub:'RTA 配置与广告主授权'});
-  const escRta=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const clone=value=>JSON.parse(JSON.stringify(value));
-  const defaultConfig=()=>({id:'RTA-PH-001',name:'Shopee 菲律宾 RTA',strategyName:'菲律宾投放策略',country:'PH',endpoint:'http://sg.aigomobi.com/rta',packageName:'shopeephall',user:'nasi',tokenMasked:'92bc********1dab',timeout:80,qps:500,positiveTtl:3600,negativeTtl:3600,fallback:'skip',status:'active',lastChecked:'2026-10-14 10:20',advertiserIds:[],metrics:{requests:128430,hitRate:68.4,allowRate:42.7,timeoutRate:0.6,p95:47}});
-  A.ensureRtaConfigs=function(){
-    const tenants=(DB.tenants||[]).filter(item=>item.type==='dsp');
-    if(!Array.isArray(DB.rtaConfigs)){
-      const configs=[];
-      tenants.forEach(tenant=>(tenant.rta?.configs||[]).forEach(source=>{
-        let config=configs.find(item=>item.id===source.id);
-        if(!config){config={...clone(source),advertiserIds:[]};configs.push(config);}
-        if(!config.advertiserIds.includes(tenant.id))config.advertiserIds.push(tenant.id);
-      }));
-      if(!configs.length){const demo=defaultConfig();if(tenants[0])demo.advertiserIds=[tenants[0].id];configs.push(demo);}
-      DB.rtaConfigs=configs;
-    }
-    DB.rtaConfigs.forEach((config,index)=>{
-      config.id=config.id||`RTA-${String(index+1).padStart(3,'0')}`;
-      config.status=config.status==='disabled'?'disabled':'active';
-      config.strategyName=config.strategyName||({PH:'菲律宾投放策略',MY:'马来西亚投放策略',SG:'新加坡投放策略'}[config.country]||config.country||'默认策略');
-      config.advertiserIds=Array.isArray(config.advertiserIds)?[...new Set(config.advertiserIds.filter(id=>tenants.some(tenant=>tenant.id===id)))]:[];
-      config.metrics=config.metrics||{requests:0,hitRate:0,allowRate:0,timeoutRate:0,p95:0};
-    });
-    this.applyRtaAuthorizations(false);
-  };
-  A.syncTenantRtaToDsp=function(tenant){
-    try{
-      const dsp=JSON.parse(localStorage.getItem('ht-dsp')||'null');if(!dsp)return;
-      const account=dsp.profile?.account||{},session=localStorage.getItem('54ads_session_dsp'),active=(dsp.advertiserMemberships||[]).find(item=>item.id===dsp.activeAdvertiserId)||(dsp.advertiserMemberships||[]).find(item=>!['review','rejected'].includes(item.status));
-      const matched=account.tenantId===tenant.id||account.advertiserId===tenant.id||tenant.advertiserSubjectId===dsp.activeAdvertiserId||(active?.name&&[tenant.org,tenant.advertiserSubjectName,tenant.legalName].includes(active.name))||(session&&tenant.user===session)||(account.email&&tenant.email===account.email)||(tenant.dspLinked===true&&(DB.tenants||[]).filter(item=>item.type==='dsp'&&item.dspLinked===true).length===1);
-      if(!matched)return;
-      dsp.rta=clone(tenant.rta||{enabled:false,configs:[]});dsp.rtaManagedByOps=true;dsp.rtaAdvertiserId=tenant.id;localStorage.setItem('ht-dsp',JSON.stringify(dsp));
-    }catch(error){}
-  };
-  A.applyRtaAuthorizations=function(syncDsp=true){
-    const configs=DB.rtaConfigs||[],tenants=(DB.tenants||[]).filter(item=>item.type==='dsp');
-    tenants.forEach(tenant=>{
-      const assigned=configs.filter(config=>config.status==='active'&&config.advertiserIds.includes(tenant.id));
-      tenant.rta={enabled:assigned.length>0,configs:clone(assigned)};
-      if(syncDsp)this.syncTenantRtaToDsp(tenant);
-    });
-    DB.rta=tenants.find(tenant=>tenant.rta.enabled)?.rta||{enabled:false,configs:[]};
-  };
-  const oldLoad=A.load;
-  A.load=function(){oldLoad.call(this);this.ensureRtaConfigs();this.save();};
-  const rtaTtlHours=seconds=>Number((Number(seconds)/3600).toFixed(8));
-  A.rtaConfigBadge=function(config){return config.status==='active'?'<span class="badge green">运行中</span>':'<span class="badge gray">已停用</span>';};
-  A.rtaAuthorizedNames=function(config){const tenants=(DB.tenants||[]).filter(item=>item.type==='dsp'&&config.advertiserIds.includes(item.id));return tenants.map(item=>item.org);};
-  A.view_rta=function(){
-    this.ensureRtaConfigs();
-    const configs=DB.rtaConfigs||[],active=configs.filter(item=>item.status==='active').length,authorized=new Set(configs.flatMap(item=>item.advertiserIds||[])).size;
-    const rows=configs.map(config=>{const names=this.rtaAuthorizedNames(config),metrics=config.metrics||{};return `<tr><td><div class="cell-main">${escRta(config.name)}</div><div class="cell-sub mono">${escRta(config.id)}</div></td><td><span class="badge blue">${escRta(config.strategyName||config.country||'—')}</span></td><td><div class="cell-main mono">${escRta(config.packageName)}</div><div class="cell-sub mono rta-endpoint-cell">${escRta(config.endpoint)}</div></td><td><div class="cell-main">${names.length} 个广告主</div><div class="cell-sub rta-auth-names">${escRta(names.slice(0,3).join('、')||'尚未授权')}${names.length>3?` 等 ${names.length} 个`:''}</div></td><td><div class="cell-main">${rtaTtlHours(config.positiveTtl)} 小时 / ${rtaTtlHours(config.negativeTtl)} 小时</div><div class="cell-sub">放行 / 不放行</div></td><td><div class="cell-main">${Number(metrics.hitRate||0)}%</div><div class="cell-sub">缓存命中率</div></td><td>${this.rtaConfigBadge(config)}</td><td><div class="ops-rta-toggle-wrap"><label class="ops-rta-switch"><input type="checkbox" ${config.status==='active'?'checked':''} onchange="App.toggleRtaConfig('${config.id}',this.checked)"><i></i></label></div></td><td class="act"><button class="btn btn-ghost btn-sm" onclick="App.testRtaConfig('${config.id}')">测试</button><button class="btn btn-ghost btn-sm" onclick="App.openRtaConfig('${config.id}')">编辑</button></td></tr>`;}).join('');
-    return `<div class="page-head"><div><h1>RTA 接入</h1><p>统一维护 RTA 配置，并授权给指定广告主使用</p></div><div class="spacer"></div><button class="btn btn-primary" onclick="App.openRtaConfig()">${svg(I.plus)}新增</button></div><div class="grid cols-3 ops-rta-summary"><div class="card kpi"><div class="kpi-label">RTA 配置</div><div class="kpi-val">${configs.length}</div><div class="kpi-foot"><span>独立维护接入参数</span></div></div><div class="card kpi"><div class="kpi-label">运行中配置</div><div class="kpi-val">${active}</div><div class="kpi-foot"><span>停用后隐藏 DSP 新建配置入口</span></div></div><div class="card kpi"><div class="kpi-label">已授权广告主</div><div class="kpi-val">${authorized}</div><div class="kpi-foot"><span>可为同一配置授权多个广告主</span></div></div></div><div class="card ops-rta-list"><div class="card-head"><div><h3>RTA 配置列表</h3><p class="cell-sub">不同配置可分别授权给不同广告主使用</p></div></div><div class="table-wrap"><table><thead><tr><th>配置名称</th><th>策略名称</th><th>接入参数</th><th>授权广告主</th><th>缓存 TTL</th><th>缓存命中</th><th>状态</th><th><span class="ops-rta-th-tip">启停 <span class="tip-icon" tabindex="0" role="button" aria-label="启停说明" data-tip="开启后，被授权广告主在 DSP 新建或编辑广告组时，会显示“启用 RTA 人群判断”配置区域，区域内开关默认关闭。关闭后，该配置区域将隐藏；已创建的广告组、正在投放的任务及历史数据不受影响。">&#9432;</span></span></th><th class="act">操作</th></tr></thead><tbody>${rows||'<tr><td colspan="9"><div class="empty">暂无 RTA 配置，请点击右上角“新增”。</div></td></tr>'}</tbody></table></div></div>`;
-  };
-  A.rtaAdvertiserOptions=function(selected=[]){
-    return (DB.tenants||[]).filter(item=>item.type==='dsp').map(tenant=>`<label class="rta-auth-option" data-search="${escRta(`${tenant.org} ${tenant.id} ${tenant.email||''}`.toLowerCase())}"><input type="checkbox" name="rtaAdvertiser" value="${tenant.id}" ${selected.includes(tenant.id)?'checked':''}><span><b>${escRta(tenant.org)}</b><small>${escRta(tenant.id)}${tenant.email?` · ${escRta(tenant.email)}`:''}</small></span></label>`).join('');
-  };
-  A.filterRtaAdvertisers=function(value){const keyword=String(value||'').trim().toLowerCase();document.querySelectorAll('.rta-auth-option').forEach(item=>item.style.display=!keyword||item.dataset.search.includes(keyword)?'flex':'none');};
-  A.openRtaConfig=function(configId){
-    const config=(DB.rtaConfigs||[]).find(item=>item.id===configId),editing=!!config,current=config||{name:'',strategyName:'',endpoint:'',packageName:'',user:'',tokenMasked:'尚未设置',timeout:80,qps:500,positiveTtl:3600,negativeTtl:3600,fallback:'skip',status:'active',advertiserIds:[]};
-    this.modal(`<div class="modal-head"><div><h3>${editing?'编辑 RTA':'新增 RTA'}</h3><p>配置接入参数并授权给指定广告主</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div><div class="modal-body"><div class="notice info" style="margin-bottom:16px">密钥由 OPS 统一保管；只有被授权的广告主才能在 DSP 广告组中启用该 RTA 配置。</div><div class="input-row"><div class="field"><label>配置名称<span class="req">*</span></label><input class="input" id="rtaName" value="${escRta(current.name)}" placeholder="如：Shopee 菲律宾 RTA"></div><div class="field"><label>策略名称<span class="req">*</span></label><input class="input" id="rtaStrategyName" value="${escRta(current.strategyName||current.country||'')}" placeholder="如：菲律宾投放策略" autocomplete="off"><div class="hint">用于识别该 RTA 配置对应的人群判断策略</div></div></div><div class="field"><label>RTA Endpoint<span class="req">*</span></label><input class="input mono" id="rtaEndpoint" value="${escRta(current.endpoint)}" placeholder="https://example.com/rta"></div><div class="input-row"><div class="field"><label>package_name<span class="req">*</span></label><input class="input mono" id="rtaPackage" value="${escRta(current.packageName)}"></div><div class="field"><label>user<span class="req">*</span></label><input class="input mono" id="rtaUser" value="${escRta(current.user)}"></div></div><div class="field"><label>token${editing?'':'<span class="req">*</span>'}</label><input class="input mono" id="rtaToken" type="password" placeholder="${editing?'留空表示不更换':'请输入客户提供的 token'}"><div class="hint">当前：${escRta(current.tokenMasked)}</div></div><div class="input-row"><div class="field"><label>超时阈值（ms）</label><input class="input" id="rtaTimeout" type="number" value="${current.timeout}"></div><div class="field"><label>QPS 上限</label><input class="input" id="rtaQps" type="number" value="${current.qps}"></div></div><div class="input-row"><div class="field"><label>放行缓存 TTL（小时） <span class="tip-icon" tabindex="0" data-tip="当 RTA 返回放行时，在该时长内缓存该设备的放行结果；数值越大，请求量越少，但人群结果更新会更慢。">&#9432;</span></label><input class="input" id="rtaPositive" type="number" min="0" step="any" value="${rtaTtlHours(current.positiveTtl)}"></div><div class="field"><label>不放行缓存 TTL（小时） <span class="tip-icon" tabindex="0" data-tip="当 RTA 返回不放行时，在该时长内缓存该设备的不放行结果；数值越大，请求量越少，但设备重新获得投放资格后的生效会更慢。">&#9432;</span></label><input class="input" id="rtaNegative" type="number" min="0" step="any" value="${rtaTtlHours(current.negativeTtl)}"></div></div><div class="input-row"><div class="field"><label>异常降级策略</label><select class="select" id="rtaFallback"><option value="skip" ${current.fallback==='skip'?'selected':''}>跳过竞价（推荐）</option><option value="allow" ${current.fallback==='allow'?'selected':''}>继续竞价</option></select></div><div class="field"><label>配置状态</label><select class="select" id="rtaStatus"><option value="active" ${current.status==='active'?'selected':''}>运行中</option><option value="disabled" ${current.status==='disabled'?'selected':''}>停用</option></select></div></div><div class="rta-auth-section"><div class="form-section-title">授权广告主<span class="req">*</span></div><input class="input" placeholder="搜索广告主名称、ID 或邮箱" oninput="App.filterRtaAdvertisers(this.value)"><div class="rta-auth-list">${this.rtaAdvertiserOptions(current.advertiserIds||[])||'<div class="empty">暂无可授权的广告主</div>'}</div></div></div><div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">取消</button><div class="spacer"></div><button class="btn btn-primary" onclick="App.saveRtaConfig('${configId||''}')">保存配置</button></div>`,true);
-  };
-  A.saveRtaConfig=function(configId){
-    const value=id=>(document.getElementById(id)?.value||'').trim(),advertiserIds=[...document.querySelectorAll('input[name="rtaAdvertiser"]:checked')].map(input=>input.value);
-    if(!value('rtaName')||!value('rtaStrategyName')||!value('rtaEndpoint')||!value('rtaPackage')||!value('rtaUser')||(!configId&&!value('rtaToken'))){this.toast('请完整填写 RTA 必填项','warn');return;}
-    if(!advertiserIds.length){this.toast('请至少授权一个广告主','warn');return;}
-    const positiveTtl=Math.round(Number(value('rtaPositive'))*3600),negativeTtl=Math.round(Number(value('rtaNegative'))*3600);
-    if(!Number.isSafeInteger(positiveTtl)||positiveTtl<1||!Number.isSafeInteger(negativeTtl)||negativeTtl<1){this.toast('缓存时间须为有效的正数（小时），且不少于 1 秒','warn');return;}
-    let config=(DB.rtaConfigs||[]).find(item=>item.id===configId);
-    if(!config){config=defaultConfig();config.id='RTA-'+String(Date.now()).slice(-8);DB.rtaConfigs.unshift(config);}
-    const token=value('rtaToken');Object.assign(config,{name:value('rtaName'),strategyName:value('rtaStrategyName'),endpoint:value('rtaEndpoint'),packageName:value('rtaPackage'),user:value('rtaUser'),timeout:Number(value('rtaTimeout'))||80,qps:Number(value('rtaQps'))||500,positiveTtl,negativeTtl,fallback:value('rtaFallback'),status:value('rtaStatus'),advertiserIds});if(token)config.tokenMasked=`${token.slice(0,4)}********${token.slice(-4)}`;
-    this.applyRtaAuthorizations(true);this.save();this.closeModal();this.go('rta');this.toast('RTA 配置已保存');
-  };
-  A.toggleRtaConfig=function(configId,enabled){const config=(DB.rtaConfigs||[]).find(item=>item.id===configId);if(!config)return;config.status=enabled?'active':'disabled';this.applyRtaAuthorizations(true);this.save();this.go('rta');this.toast(enabled?'RTA 配置已启用':'RTA 配置已停用');};
-  A.testRtaConfig=function(configId){const config=(DB.rtaConfigs||[]).find(item=>item.id===configId);if(!config)return;config.lastChecked=new Date().toLocaleString('sv-SE').slice(0,16);config.status='active';this.applyRtaAuthorizations(true);this.save();this.go('rta');this.toast('连接测试通过：47 ms');};
-  const style=document.createElement('style');style.textContent=`.ops-rta-summary{gap:14px;margin-bottom:16px}.ops-rta-summary .kpi{min-height:122px}.ops-rta-list{overflow:hidden}.ops-rta-list .card-head{min-height:64px}.ops-rta-list td{vertical-align:middle}.ops-rta-list .ops-rta-toggle-wrap{margin-left:0}.ops-rta-th-tip{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.ops-rta-th-tip .tip-icon{display:inline-flex;color:var(--muted);font-size:13px;line-height:1;outline:none}.ops-rta-th-tip .tip-icon:hover,.ops-rta-th-tip .tip-icon:focus{color:var(--accent)}.ops-rta-list .mono{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rta-endpoint-cell{max-width:260px}.rta-auth-names{max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ops-rta-toggle-wrap{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.ops-rta-switch{position:relative;display:inline-flex}.ops-rta-switch input{position:absolute;opacity:0;pointer-events:none}.ops-rta-switch i{position:relative;width:42px;height:24px;border-radius:999px;background:#cbd5e1;cursor:pointer;transition:.2s}.ops-rta-switch i:after{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.2);transition:.2s}.ops-rta-switch input:checked+i{background:var(--accent)}.ops-rta-switch input:checked+i:after{transform:translateX(18px)}.rta-auth-section{margin-top:4px;padding-top:16px;border-top:1px solid var(--line)}.rta-auth-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:230px;margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--soft)}.rta-auth-option{display:flex;align-items:flex-start;gap:9px;padding:10px;border:1px solid transparent;border-radius:8px;background:var(--surface);cursor:pointer}.rta-auth-option:hover{border-color:rgba(79,70,229,.28)}.rta-auth-option input{margin-top:3px}.rta-auth-option span{min-width:0}.rta-auth-option b,.rta-auth-option small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rta-auth-option small{margin-top:3px;color:var(--muted);font-size:11px}@media(max-width:980px){.ops-rta-summary,.rta-auth-list{grid-template-columns:1fr}.ops-rta-list .table-wrap{overflow-x:auto}}`;document.head.append(style);
-})();

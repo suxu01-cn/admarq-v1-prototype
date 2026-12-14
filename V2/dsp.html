@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Admarq · DSP 广告主平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20261019-rejected-card-action" />
+<title>V1.1 · Admarq · DSP 广告主平台</title>
+<link rel="stylesheet" href="assets/app.css?v=20261123-v11-alignment" />
 <link rel="stylesheet" href="assets/wire-deposit.css?v=20260922" />
-<link rel="stylesheet" href="assets/campaigns.css?v=20261020-inherit-no-icon" />
+<link rel="stylesheet" href="assets/campaigns.css?v=20261210-landing-macro" />
+<link rel="stylesheet" href="assets/dsp-creative-diagnostics.css?v=20261210-audit-hints" />
+<link rel="stylesheet" href="assets/dsp-conversions.css?v=20261214-event-table-layout" />
+<link rel="stylesheet" href="assets/dsp-traffic-lists.css?v=20261210-settings-lists-tab" />
+<link rel="stylesheet" href="assets/dsp-list-association.css?v=20261210-association-navigation-final" />
+<link rel="stylesheet" href="assets/dsp-list-import.css?v=20261210-list-table-import" />
+<link rel="stylesheet" href="assets/dsp-list-grouping.css?v=20261210-plan-hierarchy" />
 <style>
   .field-tip{position:relative;display:inline-flex;align-items:center;cursor:help;color:var(--text-3);font-weight:500;outline:none}
   .field-tip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);z-index:80;width:340px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);box-shadow:var(--shadow-lg);font-size:12px;font-weight:500;line-height:1.65;white-space:pre-line;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,4px);transition:opacity .16s ease,transform .16s ease,visibility .16s ease}
@@ -45,14 +51,17 @@
 </style>
 <link rel="stylesheet" href="assets/dsp-security.css?v=20260925-scan-steps" />
 <script src="assets/qrcode-generator.js?v=1.4.4"></script>
-<script src="assets/dsp-security.js?v=20260926-enroll-no-password"></script>
+<script src="assets/dsp-security.js?v=demo-six-digit"></script>
 <script src="assets/session.js"></script>
 <script src="assets/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="assets/jspdf.umd.min.js"></script>
 <link rel="stylesheet" href="assets/company-verification.css?v=20261015-agreement-maximize" />
 <link rel="stylesheet" href="assets/dsp-endpoints.css?v=20260927-red-required" />
 <link rel="stylesheet" href="assets/dsp-creative-sources.css?v=20261008-picker-bar-width" />
 <link rel="stylesheet" href="assets/file-previews.css?v=20260927-centered" />
+<link rel="stylesheet" href="assets/dsp-analysis.css?v=20261211-report-export" />
+<link rel="stylesheet" href="assets/dsp-conversion-test.css?v=20261210-token-help" />
+<link rel="stylesheet" href="assets/dsp-conversion-traffic.css?v=20261210-media-attribution" />
 </head>
 <body class="dsp">
 <div class="app">
@@ -83,10 +92,6 @@
         <div class="page-sub" id="topSub">投放总览与花费</div>
       </div>
       <div class="spacer"></div>
-      <button class="icon-btn todo-topbar-btn" id="todoBtn" data-topbar-todo title="待办事项" aria-label="待办事项" aria-haspopup="true" aria-expanded="false" onclick="App.toggleTodoPop(event)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 9 1.3 1.3L12 7.6M14.5 9H17M8 15l1.3 1.3 2.7-2.7M14.5 15H17"/></svg>
-        <span class="todo-topbar-count" id="todoTopbarCount" hidden>0</span>
-      </button>
       <button class="icon-btn" id="bellBtn" onclick="App.toggleNotif(event)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
         <span class="dot"></span>
@@ -106,14 +111,15 @@
 <div class="toast-wrap" id="toastWrap"></div>
 
 <script src="assets/dsp-agreements.js?v=20261006-a1-a2-contracts"></script>
-<script src="assets/dsp-invites.js?v=20261127-subject-owner-review"></script>
-<script src="assets/dsp.js?v=20261127-subject-owner-review"></script>
+<script src="assets/dsp.js?v=20261211-analysis-label"></script>
 <script>window.DspApp = App;</script>
-<script src="assets/dsp-endpoints.js?v=20261126-ad-format"></script>
+<script src="assets/dsp-endpoints.js?v=20261123-v11-alignment"></script>
 <script src="assets/dsp-operation-logs.js?v=20260926-no-demo-label"></script>
 <script>DspOperationLogs.install(App, DB);</script>
-<script src="assets/campaigns.js?v=20261020-inherit-no-icon"></script>
-<script src="assets/theme.js?v=20261105-light-only"></script>
+<script src="assets/dsp-creative-diagnostics.js?v=20261210-audit-hints"></script>
+<script src="assets/dsp-region-catalog.js"></script>
+<script src="assets/campaigns.js?v=20261210-creation-traffic-lists"></script>
+<script src="assets/theme.js?v=20261123-v11-scope"></script>
 <script src="assets/file-previews.js?v=20260927"></script>
 <script>FilePreviews.install(App, DB, 'dsp');</script>
 <script src="assets/ui-state.js?v=20261020-page-position"></script>
@@ -138,8 +144,23 @@
 })();
 </script>
 <script src="assets/v1-original-recharge.js"></script>
-<script src="assets/v1-core.js?v=20261106-account-tabs"></script>
-<script src="assets/v1-workflow.js?v=20261127-legacy-role-review"></script>
+<script src="assets/v1-workflow.js?v=20261208"></script>
+<script src="assets/v11-scope.js?v=20261123-v11-scope"></script>
 <script src="assets/v1-demo-finance.js?v=20261106"></script>
+<script src="assets/dsp-analysis-export.js?v=20261209-analysis-roi"></script>
+<script src="assets/dsp-conversion-traffic.js?v=20261210-device-demo"></script>
+<script src="assets/dsp-report-schema.js?v=20261214-campaign-name-label"></script>
+<script src="assets/dsp-analysis.js?v=20261214-full-export-values"></script>
+<script src="assets/dsp-conversions.js?v=20261214-remove-event-subtitle"></script>
+<script src="assets/dsp-conversion-logs.js?v=20261210-delete-event"></script>
+<script src="assets/dsp-conversion-simulator.js?v=20261210-custom-events"></script>
+<script src="assets/dsp-conversion-test.js?v=20261210-event-management"></script>
+<script src="assets/dsp-traffic-lists.js?v=20261214-group-list-inheritance"></script>
+<script src="assets/dsp-list-scopes.js?v=20261214-inheritance-subline"></script>
+<script src="assets/dsp-list-association.js?v=20261210-settings-lists-tab"></script>
+<script src="assets/vendor/xlsx-0.20.3.full.min.js"></script>
+<script src="assets/table-import-parser.js?v=20261210-list-table-import"></script>
+<script src="assets/dsp-list-import.js?v=20261210-grouped-allocations-final"></script>
+<script src="assets/dsp-list-grouping.js?v=20261210-plan-hierarchy"></script>
 </body>
 </html>

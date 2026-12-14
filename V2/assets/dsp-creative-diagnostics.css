@@ -1,0 +1,324 @@
+.creative-diagnosis-status,
+.creative-audit-hint,
+.creative-diagnosis-modal {
+  --diagnosis-ink: var(--text-2);
+  --diagnosis-soft: var(--surface-2);
+  --diagnosis-line: var(--border-strong);
+}
+
+:is(.creative-diagnosis-status, .creative-audit-hint, .creative-diagnosis-modal).red {
+  --diagnosis-ink: #a5362d;
+  --diagnosis-soft: #fff4f2;
+  --diagnosis-line: #f0d7d3;
+}
+
+:is(.creative-diagnosis-status, .creative-audit-hint, .creative-diagnosis-modal).amber {
+  --diagnosis-ink: #805809;
+  --diagnosis-soft: #fffaed;
+  --diagnosis-line: #eee1bd;
+}
+
+body.dark :is(.creative-diagnosis-status, .creative-audit-hint, .creative-diagnosis-modal).red {
+  --diagnosis-ink: #f39a90;
+  --diagnosis-soft: #30232a;
+  --diagnosis-line: #64403e;
+}
+
+body.dark :is(.creative-diagnosis-status, .creative-audit-hint, .creative-diagnosis-modal).amber {
+  --diagnosis-ink: #efc46a;
+  --diagnosis-soft: #2b2823;
+  --diagnosis-line: #5c4b33;
+}
+
+.creative-diagnosis-status {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.creative-diagnosis-status .creative-diagnosis-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  margin-inline-start: -5px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  color: var(--diagnosis-ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.creative-diagnosis-status .creative-diagnosis-trigger:hover {
+  background: var(--diagnosis-soft);
+}
+
+.creative-diagnosis-chevron {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--diagnosis-line);
+  border-radius: 5px;
+  background: var(--diagnosis-soft);
+}
+
+.creative-diagnosis-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.creative-diagnosis-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+body.campaign-module .notice.creative-audit-result {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  color: var(--text);
+}
+
+.creative-audit-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.creative-audit-opinion {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.creative-audit-hint {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--diagnosis-line);
+  border-radius: 8px;
+  background: var(--diagnosis-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.creative-audit-hint-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--diagnosis-ink);
+}
+
+.creative-audit-hint-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.creative-audit-hint-title {
+  color: var(--diagnosis-ink);
+  font-weight: 650;
+}
+
+.creative-audit-hint p {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+body.campaign-module .modal.creative-diagnosis-modal {
+  max-width: 600px;
+}
+
+body.campaign-module .modal-head.creative-diagnosis-head {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.creative-diagnosis-report-icon,
+.creative-diagnosis-severity-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+}
+
+.creative-diagnosis-report-icon {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.creative-diagnosis-report-icon svg,
+.creative-diagnosis-severity-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.creative-diagnosis-heading {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.campaign-module .creative-diagnosis-head h3 { margin: 0; font-size: 18px; }
+
+body.campaign-module .creative-diagnosis-head p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.creative-diagnosis-head .badge { margin-inline-start: 5px; }
+
+body.campaign-module .modal-body.creative-diagnosis-detail {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  padding: 18px 24px 20px;
+  background: var(--surface-2);
+}
+
+.creative-diagnosis-cause {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.creative-diagnosis-cause.is-primary {
+  border-color: var(--diagnosis-line);
+  box-shadow: var(--shadow-sm);
+}
+
+.creative-diagnosis-cause-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 16px 0;
+}
+
+.creative-diagnosis-cause.is-primary .creative-diagnosis-cause-head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--diagnosis-line);
+  background: var(--diagnosis-soft);
+}
+
+.creative-diagnosis-severity-icon {
+  border: 1px solid var(--diagnosis-line);
+  background: var(--surface);
+  color: var(--diagnosis-ink);
+}
+
+.creative-diagnosis-cause-title { min-width: 0; }
+
+.creative-diagnosis-cause-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.creative-diagnosis-scope {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.creative-diagnosis-cause h4 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.creative-diagnosis-cause.is-primary h4 { font-size: 17px; }
+
+.creative-diagnosis-cause-content { padding: 12px 16px 14px; }
+
+.creative-diagnosis-cause dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.creative-diagnosis-cause dl > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 8px 10px;
+}
+
+.creative-diagnosis-evidence {
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.creative-diagnosis-cause dt {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.creative-diagnosis-cause dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.creative-diagnosis-action {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 7px;
+}
+
+.creative-diagnosis-action span { display: inline-flex; }
+.creative-diagnosis-action svg { width: 14px; height: 14px; }
+
+.creative-diagnosis-others {
+  display: grid;
+  gap: 9px;
+}
+
+.creative-diagnosis-others > h4 {
+  margin: 0 0 1px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+body.campaign-module .modal-foot.creative-diagnosis-foot {
+  padding: 12px 24px;
+  background: var(--surface);
+}
+
+.creative-diagnosis-foot .btn { min-width: 72px; }
+
+@media (max-width: 480px) {
+  body.campaign-module .modal-head.creative-diagnosis-head,
+  body.campaign-module .modal-body.creative-diagnosis-detail,
+  body.campaign-module .modal-foot.creative-diagnosis-foot {
+    padding-inline: 14px;
+  }
+
+  .creative-diagnosis-cause dl > div { grid-template-columns: 1fr; }
+}

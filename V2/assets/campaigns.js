@@ -599,6 +599,9 @@ const SCOPE_FMT = {
   spec_app: ['mbanner','bbanner','rect','micon','feed','splashimg','text'],
 };
 
+const groupGoalLabels={awareness:'品牌认知',traffic:'网站访问',conversion:'转化'};
+const groupGoalType=goal=>goal?.type||(goal?.eventCode?'conversion':'');
+
 const CampaignApp = {
   cur:'dash', charts:{}, wizStep:1, wiz:{}, PER_PAGE:8, pages:{}, demoRole:'owner',
 
@@ -1001,10 +1004,13 @@ const CampaignApp = {
   resetUnifiedFilters(){['unifiedStatusFilter','unifiedIssueFilter','unifiedScheduleFilter','unifiedSearch'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});this.resetUnifiedPage();},
   unifiedPlanIssue(cp,creatives){
     const today=new Date().toISOString().slice(0,10);
+    const scheduleState=window.CreativeDeliveryDiagnostics?.scheduleState;
+    const schedule=scheduleState?.(cp);
     if(cp.syncStatus==='failed')return {key:'error',label:'投放异常',cls:'red'};
     if(cp.status==='paused')return {key:'paused',label:'计划已暂停',cls:'gray'};
-    if(cp.status==='ended'||(cp.end&&cp.end<today))return {key:'ended',label:'投放已结束',cls:'gray'};
-    if(cp.start&&cp.start>today)return {key:'upcoming',label:'即将开始',cls:'blue'};
+    if(scheduleState&&cp.status==='archived')return {key:'archived',label:'计划归档',cls:'gray'};
+    if(cp.status==='ended'||(scheduleState?schedule==='ended':cp.end&&cp.end<today))return {key:'ended',label:'投放已结束',cls:'gray'};
+    if(scheduleState?schedule==='upcoming':cp.start&&cp.start>today)return {key:'upcoming',label:'即将开始',cls:'blue'};
     if(creatives.some(a=>a.status==='review'||a.pendingVersion?.status==='review')&&!creatives.some(a=>a.status==='active'))return {key:'review',label:'创意审核中',cls:'amber'};
     if(creatives.length&&creatives.every(a=>a.status==='rejected'))return {key:'rejected',label:'创意已驳回',cls:'red'};
     if(!creatives.some(a=>a.status==='active'))return {key:'no-creative',label:'暂无可投创意',cls:'amber'};
@@ -1012,9 +1018,14 @@ const CampaignApp = {
   },
   groupDeliveryIssue(group,cp,creatives){
     const planIssue=this.unifiedPlanIssue(cp,DB.creatives.filter(a=>a.camp===cp.id));
-    if(['error','paused','ended','upcoming'].includes(planIssue.key))return planIssue;
+    if(['error','paused','ended','upcoming','archived'].includes(planIssue.key))return planIssue;
+    const scheduleState=window.CreativeDeliveryDiagnostics?.scheduleState;
+    const schedule=scheduleState?.(group);
+    if(scheduleState&&group.syncStatus==='failed')return {key:'error',label:'广告组投放异常',cls:'red'};
     if(group.status==='paused')return {key:'group-paused',label:'广告组已暂停',cls:'gray'};
-    if(group.status==='ended')return {key:'group-ended',label:'广告组已结束',cls:'gray'};
+    if(scheduleState&&group.status==='archived')return {key:'group-archived',label:'广告组归档',cls:'gray'};
+    if(group.status==='ended'||schedule==='ended')return {key:'group-ended',label:'广告组已结束',cls:'gray'};
+    if(schedule==='upcoming')return {key:'group-upcoming',label:'广告组即将开始',cls:'blue'};
     if(creatives.some(a=>a.status==='review'||a.pendingVersion?.status==='review')&&!creatives.some(a=>a.status==='active'))return {key:'review',label:'创意审核中',cls:'amber'};
     if(creatives.length&&creatives.every(a=>a.status==='rejected'))return {key:'rejected',label:'创意已驳回',cls:'red'};
     if(!creatives.some(a=>a.status==='active'))return {key:'no-creative',label:'暂无可投创意',cls:'amber'};
@@ -1022,14 +1033,117 @@ const CampaignApp = {
   },
   creativeDeliveryIssue(creative,group,cp){
     const parent=this.groupDeliveryIssue(group||{},cp||{},[creative]);
-    if(['error','paused','ended','upcoming','group-paused','group-ended'].includes(parent.key))return parent;
+    if(['error','paused','ended','upcoming','archived','group-paused','group-ended','group-upcoming','group-archived'].includes(parent.key))return parent;
+    const scheduleState=window.CreativeDeliveryDiagnostics?.scheduleState;
+    if(scheduleState&&creative.status==='archived')return {key:'creative-archived',label:'创意已归档',cls:'gray'};
     if(creative.status==='review')return {key:'review',label:'审核中，暂未投放',cls:'amber'};
     if(creative.status==='rejected')return {key:'rejected',label:'审核未通过',cls:'red'};
     if(creative.status==='paused')return {key:'creative-paused',label:'创意已暂停',cls:'gray'};
-    if(creative.status==='ended')return {key:'creative-ended',label:'创意已结束',cls:'gray'};
+    const schedule=scheduleState?.(creative);
+    if(creative.status==='ended'||schedule==='ended')return {key:'creative-ended',label:'创意已结束',cls:'gray'};
+    if(schedule==='upcoming')return {key:'creative-upcoming',label:'创意即将开始',cls:'blue'};
+    if(scheduleState&&creative.status==='draft')return {key:'creative-draft',label:'创意未提交',cls:'gray'};
     return {key:'ready',label:'当前版本投放中',cls:'green'};
   },
+  creativeDiagnostic(creative,group,plan){
+    const diagnostics=window.CreativeDeliveryDiagnostics;
+    if(!diagnostics)return null;
+    const advertiserId=plan.advertiserId||group.advertiserId;
+    const balance=Number.isFinite(HostDB.balance)&&(!advertiserId||advertiserId===HostDB.activeAdvertiserId)
+      ?HostApp.availableDeliveryBalance?.():undefined;
+    return diagnostics.evaluate({creative,group,plan,balance});
+  },
+  creativeDiagnosticStatus(id,issue,diagnosis){
+    const esc=value=>this.sourceEsc(value);
+    if(!diagnosis)return `<span class="badge ${esc(issue.cls)}">${esc(issue.label)}</span>`;
+    const {tone,label,causes}=diagnosis;
+    return `<div class="creative-diagnosis-status ${esc(tone)}">
+      <span class="badge ${esc(tone)}">${esc(label)}</span>
+      <button class="creative-diagnosis-trigger" type="button" data-id="${esc(id)}" aria-haspopup="dialog"
+        aria-label="查看投放诊断：${esc(causes[0].title)}" onclick="CampaignApp.openCreativeDiagnosis(this)">
+        <span>${esc(causes[0].title)}</span><span class="creative-diagnosis-chevron" aria-hidden="true">${svg('<path d="m9 6 6 6-6 6"/>')}</span>
+      </button>
+    </div>`;
+  },
+  openCreativeDiagnosis(trigger){
+    if(!window.CreativeDeliveryDiagnostics)return;
+    const id=trigger.dataset.id;
+    const group=(DB.adGroups||[]).find(row=>row.id===this.curGroup)||{name:this.curGroupName||'默认广告组',camp:this.curCamp,status:'active'};
+    const plan=DB.campaigns.find(row=>row.id===group.camp);
+    const creative=plan&&DB.creatives.find(row=>row.id===id&&row.camp===plan.id&&(row.groupId===group.id||(!row.groupId&&row.group===group.name)));
+    if(!creative)return;
+    const diagnosis=this.creativeDiagnostic(creative,group,plan);
+    if(!diagnosis){this.toast('该提示已更新，请重新打开广告组查看。','info');return;}
+    const esc=value=>this.sourceEsc(value);
+    const actions={
+      CREATIVE_REJECTED:['查看审核结果','openCreativePreview',creative.id],
+      CREATIVE_REVIEW:['查看创意详情','openCreativePreview',creative.id],
+      BALANCE_EXHAUSTED:['查看账户账单','go','billing'],
+      PLAN_BUDGET_EXHAUSTED:['查看计划设置','openCampaignEdit',plan.id],
+      GROUP_BUDGET_EXHAUSTED:group.id&&['查看广告组设置','openGroupEdit',group.id],
+      BID_BELOW_FLOOR:group.id&&['查看出价设置','openGroupEdit',group.id],
+      TARGETING_NARROW:group.id&&['查看定向设置','openGroupEdit',group.id],
+      WAITING_CONVERSION:window.ConversionTracking&&['查看转化追踪','go','conversions']
+    };
+    const icon=diagnosis.tone==='red'?'<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>':
+      diagnosis.tone==='amber'?'<path d="m12 4 9 16H3zM12 10v4m0 3h.01"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>';
+    const [primary,...otherCauses]=diagnosis.causes.map(({code,title,scope,evidence,action},index)=>{
+      const entry=actions[code];
+      const isPrimary=index===0;
+      return `<section class="creative-diagnosis-cause${isPrimary?' is-primary':''}">
+        <div class="creative-diagnosis-cause-head">
+          ${isPrimary?`<span class="creative-diagnosis-severity-icon" aria-hidden="true">${svg(icon)}</span>`:''}
+          <div class="creative-diagnosis-cause-title">
+            <div class="creative-diagnosis-cause-meta">
+              ${isPrimary?`<span class="badge ${esc(diagnosis.tone)}">${esc(diagnosis.label)}</span>`:''}
+              <span class="creative-diagnosis-scope">${esc(scope)}</span>
+            </div>
+            <h4>${esc(title)}</h4>
+          </div>
+        </div>
+        <div class="creative-diagnosis-cause-content">
+          <dl>
+            <div class="creative-diagnosis-evidence"><dt>判断依据</dt><dd>${esc(evidence)}</dd></div>
+            <div><dt>处理建议</dt><dd>${esc(action)}</dd></div>
+          </dl>
+          ${entry?`<div class="creative-diagnosis-action"><button type="button" class="btn btn-ghost btn-sm" data-id="${esc(entry[2])}" onclick="CampaignApp.closeModal();CampaignApp.${entry[1]}(this.dataset.id)">${entry[0]}<span aria-hidden="true">${svg('<path d="M5 12h14m-6-6 6 6-6 6"/>')}</span></button></div>`:''}
+        </div>
+      </section>`;
+    });
+    this.modal(`<div class="modal-head creative-diagnosis-head">
+        <span class="creative-diagnosis-report-icon" aria-hidden="true">${svg(I.report)}</span>
+        <div class="creative-diagnosis-heading"><h3 id="creativeDiagnosisTitle">投放诊断</h3><p>${esc(creative.name)}</p></div>
+        <button class="icon-btn" type="button" aria-label="关闭投放诊断" data-diagnosis-close>${svg(I.x)}</button>
+      </div>
+      <div class="modal-body creative-diagnosis-detail">
+        ${primary}
+        ${otherCauses.length?`<section class="creative-diagnosis-others" aria-labelledby="creativeDiagnosisOtherTitle">
+          <h4 id="creativeDiagnosisOtherTitle">其他已识别原因</h4>${otherCauses.join('')}
+        </section>`:''}
+      </div>
+      <div class="modal-foot creative-diagnosis-foot"><button class="btn btn-ghost" type="button" data-diagnosis-close>关闭</button></div>`);
+    const mask=document.getElementById('modalMask');
+    const modal=mask.querySelector('.modal');
+    const buttons=[...modal.querySelectorAll('button')];
+    const first=buttons[0],last=buttons[buttons.length-1];
+    const close=()=>{this.closeModal();trigger.focus();};
+    modal.classList.add('creative-diagnosis-modal',diagnosis.tone);
+    modal.setAttribute('role','dialog');
+    modal.setAttribute('aria-modal','true');
+    modal.setAttribute('aria-labelledby','creativeDiagnosisTitle');
+    modal.querySelectorAll('[data-diagnosis-close]').forEach(button=>{button.onclick=close;});
+    mask.onclick=event=>{if(event.target===mask)close();};
+    modal.onkeydown=event=>{
+      if(event.key==='Escape'){event.preventDefault();close();return;}
+      if(event.key!=='Tab')return;
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    };
+    first.focus();
+  },
   deliveryIssueDescription(issue,cp){
+    const groupDescriptions={'group-paused':'广告组已暂停，下属创意暂时停止投放。','group-ended':'广告组的投放周期已结束。','group-upcoming':'尚未到广告组开始时间。','group-archived':'广告组归档后已停止投放。'};
+    if(groupDescriptions[issue.key])return groupDescriptions[issue.key];
     const descriptions={ready:('计划当前具备投放条件，正在正常投放。'),upcoming:'尚未到计划开始时间。',paused:'计划已暂停，因此下属广告组和创意均不能投放。',ended:'计划已结束，因此下属广告组和创意均不能继续投放。',review:'当前没有可投的新版本，创意仍在审核中。',rejected:'当前没有可投创意，提交内容未通过审核。','no-creative':'计划和广告组已开启，但当前没有满足投放条件的创意。',error:cp.issueReason||'当前存在异常，暂时无法正常投放。'};
     return descriptions[issue.key]||'请查看下属广告组和创意的投放情况。';
   },
@@ -1115,6 +1229,7 @@ const CampaignApp = {
     const ads=DB.creatives.filter(a=>a.camp===cp.id);
     const groupObjects=(DB.adGroups||[]).filter(g=>g.camp===cp.id);
     const groups=[...groupObjects];
+    const showGoal=Boolean(window.ConversionTracking);
     [...new Set(ads.map(a=>a.group||'默认广告组'))].forEach(name=>{if(!groups.some(g=>g.name===name))groups.push({id:'',camp:cp.id,name,status:'active',format:ads.find(a=>(a.group||'默认广告组')===name)?.fmt,inventory:cp.placement});});
     const spend=cp.spend||0,budget=cp.duration==='ongoing'?(cp.dailyBudget||cp.budget):(cp.totalBudget||cp.budget);
     const planIssue=this.unifiedPlanIssue(cp,ads),planIssueText=this.deliveryIssueDescription(planIssue,cp);
@@ -1137,9 +1252,10 @@ const CampaignApp = {
       </dl>
     </div>
     ${('')}
+    ${location.pathname.endsWith('/ops.html')?window.TrafficListScopes?.summaryHTML('campaign',cp.id)||'':''}
     <div class="card group-list-card"><div class="card-head"><div><b>广告组</b><div class="cell-sub">共 <span id="visibleGroupCount">${groups.length}</span> 个广告组；点击名称进入广告组详情</div></div><div class="spacer"></div>${groups.length?`<input class="input group-search" id="campaignGroupSearch" placeholder="搜索广告组名称 / ID" oninput="CampaignApp.filterCampaignGroups()"><select class="select group-status-filter" id="campaignGroupStatus" style="box-sizing:border-box;flex:0 0 200px;width:200px;min-width:200px;max-width:200px;padding-left:16px;padding-right:44px" onchange="CampaignApp.filterCampaignGroups()"><option value="">全部状态</option><option value="active">投放中</option><option value="draft">草稿</option><option value="review">审核中</option><option value="paused">已暂停</option><option value="needs-creative">待创建创意</option></select>`:''}</div>
-      <div class="table-wrap"><table class="campaign-group-table ${('')}"><thead><tr><th>广告组</th><th>状态</th><th>投放情况</th><th>排期</th>${('<th>预算</th><th>竞价方式</th><th>出价</th>')}<th class="num">创意</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th>${('<th class="act">操作</th>')}</tr></thead><tbody id="campaignGroupRows">
-      ${groups.map(g=>{const ga=ads.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===g.name)),gi=ga.reduce((s,a)=>s+(a.imps||0),0),gc=ga.reduce((s,a)=>s+(a.clicks||0),0),gctr=gi?(gc/gi*100).toFixed(2)+'%':'—',needsCreative=ga.length===0,groupIssue=this.groupDeliveryIssue(g,cp,ga),canToggle=['active','paused'].includes(g.status),toggleLabel=g.status==='paused'?'恢复':'暂停',actions=`<div class="plan-row-actions"><button class="plan-row-action" onclick="CampaignApp.openGroupEdit('${g.id}','campdetail')">编辑</button>${canToggle?`<button class="plan-row-action" onclick="CampaignApp.confirmGroupStatus('${g.id}','campdetail')">${toggleLabel}</button>`:''}</div>`;return `<tr data-group-row data-search="${(g.name+' '+g.id).toLowerCase()}" data-status="${needsCreative?'needs-creative':g.status}"><td><button class="link-btn" onclick="CampaignApp.openGroupDetail('${g.id}','${g.name.replaceAll("'","&#39;")}')"><b>${g.name}</b></button><div class="cell-sub">${g.id}</div></td><td>${this.statusBadge(g.status)}</td><td><span class="badge ${groupIssue.cls}">${groupIssue.label}</span></td><td>${g.start||cp.start||'—'}<div class="cell-sub">${g.end?'至 '+g.end:'长期投放'}</div></td>${(`<td>${fmtMoney(g.budget||0)}</td><td>${g.bidType||'CPM'}</td><td>${fmtMoney(g.bid||0)}</td>`)}<td class="num">${needsCreative?((`<button class="text-link" onclick="CampaignApp.openNewCreativeForGroup('${g.id}')">创建创意</button>`)):ga.length}</td><td class="num">${fmtK(gi)}</td><td class="num">${fmtK(gc)}</td><td class="num">${gctr}</td>${(`<td class="act">${actions}</td>`)}</tr>`}).join('')||`<tr><td colspan="${(12)}"><div class="empty">${svg(I.group||I.camp)}<div>当前广告计划还没有广告组</div>${(`<button class="btn btn-primary btn-sm" onclick="CampaignApp.startNewGroup('${cp.id}')">创建第一个广告组</button>`)}</div></td></tr>`}
+      <div class="table-wrap"><table class="campaign-group-table ${('')}"><thead><tr><th>广告组</th>${showGoal?'<th>投放目标</th>':''}<th>状态</th><th>投放情况</th><th>排期</th>${('<th>预算</th><th>竞价方式</th><th>出价</th>')}<th class="num">创意</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th>${('<th class="act">操作</th>')}</tr></thead><tbody id="campaignGroupRows">
+      ${groups.map(g=>{const ga=ads.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===g.name)),gi=ga.reduce((s,a)=>s+(a.imps||0),0),gc=ga.reduce((s,a)=>s+(a.clicks||0),0),gctr=gi?(gc/gi*100).toFixed(2)+'%':'—',needsCreative=ga.length===0,groupIssue=this.groupDeliveryIssue(g,cp,ga),canToggle=['active','paused'].includes(g.status),toggleLabel=g.status==='paused'?'恢复':'暂停',actions=`<div class="plan-row-actions"><button class="plan-row-action" onclick="CampaignApp.openGroupEdit('${g.id}','campdetail')">编辑</button>${canToggle?`<button class="plan-row-action" onclick="CampaignApp.confirmGroupStatus('${g.id}','campdetail')">${toggleLabel}</button>`:''}</div>`;return `<tr data-group-row data-search="${(g.name+' '+g.id).toLowerCase()}" data-status="${needsCreative?'needs-creative':g.status}"><td><button class="link-btn" onclick="CampaignApp.openGroupDetail('${g.id}','${g.name.replaceAll("'","&#39;")}')"><b>${g.name}</b></button><div class="cell-sub">${g.id}</div></td>${showGoal?`<td>${HostApp.accountEsc(this.groupGoalLabel(g.deliveryGoal))}</td>`:''}<td>${this.statusBadge(g.status)}</td><td><span class="badge ${groupIssue.cls}">${groupIssue.label}</span></td><td>${g.start||cp.start||'—'}<div class="cell-sub">${g.end?'至 '+g.end:'长期投放'}</div></td>${(`<td>${fmtMoney(g.budget||0)}</td><td>${g.bidType||'CPM'}</td><td>${fmtMoney(g.bid||0)}</td>`)}<td class="num">${needsCreative?((`<button class="text-link" onclick="CampaignApp.openNewCreativeForGroup('${g.id}')">创建创意</button>`)):ga.length}</td><td class="num">${fmtK(gi)}</td><td class="num">${fmtK(gc)}</td><td class="num">${gctr}</td>${(`<td class="act">${actions}</td>`)}</tr>`}).join('')||`<tr><td colspan="${showGoal?13:12}"><div class="empty">${svg(I.group||I.camp)}<div>当前广告计划还没有广告组</div>${(`<button class="btn btn-primary btn-sm" onclick="CampaignApp.startNewGroup('${cp.id}')">创建第一个广告组</button>`)}</div></td></tr>`}
       </tbody></table></div></div>`;
   },
   filterCampaignGroups(){
@@ -1166,6 +1282,7 @@ const CampaignApp = {
     this.styleDeliveryActionButtons();
   },
   switchCampaignTab(btn, tab){
+    if(tab==='data')return;
     document.querySelectorAll('#campaignTabs button').forEach(b=>b.classList.toggle('active',b===btn));
     const panel=document.getElementById('campaignTabPanel');
     const creativePanel=document.getElementById('campaignCreativePanel');
@@ -1184,8 +1301,10 @@ const CampaignApp = {
       <div class="card"><div class="card-pad"><div class="section-kicker">ATTENTION</div><h3>待处理事项</h3><p class="muted-copy">1 个创意版本正在审核，当前线上版本继续生效。</p><button class="text-link" onclick="CampaignApp.switchCampaignTab(document.querySelectorAll('#campaignTabs button')[5],'changes')">查看变更 →</button></div></div>
     </div>`;
     if(tab==='model') panel.innerHTML=this.objectModelHTML();
-    if(tab==='groups') panel.innerHTML=`<div class="card"><div class="card-head"><div><b>广告组</b><div class="cell-sub">进入广告组可查看当前创意或继续新建创意</div></div>${(`<div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="CampaignApp.startNewGroup('${cp.id}')">${svg(I.plus)}新建广告组</button>`)}</div><div class="table-wrap"><table><thead><tr><th>广告组</th><th>广告位与规格</th><th>状态</th><th class="num">创意</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th><th class="act">操作</th></tr></thead><tbody>${groups.map(g=>{const ga=ads.filter(a=>(a.group||'默认广告组')===g),gi=ga.reduce((s,a)=>s+a.imps,0),gc=ga.reduce((s,a)=>s+a.clicks,0),gctr=gi?(gc/gi*100).toFixed(2)+'%':'—',obj=groupObjects.find(x=>x.name===g);return `<tr><td><div class="cell-main" style="color:var(--accent);cursor:pointer" onclick="CampaignApp.openGroupDetail('${obj?.id||''}','${g.replaceAll("'","&#39;")}')">${g}</div><div class="cell-sub">${obj?.id||'与 SSP 广告组同步'}</div></td><td>${obj?.inventory||cp.placement||'—'}<div class="cell-sub">${ga[0]?.size||FMT[obj?.format]?.name||'待添加创意'}</div></td><td>${this.statusBadge(obj?.status||'active')}</td><td class="num">${ga.length}</td><td class="num">${fmtK(gi)}</td><td class="num">${fmtK(gc)}</td><td class="num">${gctr}</td><td class="act"><button class="btn btn-ghost btn-sm" onclick="CampaignApp.openGroupDetail('${obj?.id||''}','${g.replaceAll("'","&#39;")}')">进入广告组</button></td></tr>`}).join('')||'<tr><td colspan="8"><div class="empty">暂无广告组</div></td></tr>'}</tbody></table></div></div>`;
-    if(tab==='data') panel.innerHTML=`<div class="card"><div class="card-pad"><div class="flex between"><div><div class="section-kicker">CAMPAIGN DATA</div><h3>趋势与明细</h3></div><button class="btn btn-ghost" onclick="CampaignApp.go('report')">进入完整报表</button></div><div class="data-placeholder"><div class="placeholder-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p>Campaign 级曝光与点击趋势</p></div></div></div>`;
+    if(tab==='groups'){
+      const showGoal=Boolean(window.ConversionTracking);
+      panel.innerHTML=`<div class="card"><div class="card-head"><div><b>广告组</b><div class="cell-sub">进入广告组可查看当前创意或继续新建创意</div></div>${(`<div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="CampaignApp.startNewGroup('${cp.id}')">${svg(I.plus)}新建广告组</button>`)}</div><div class="table-wrap"><table><thead><tr><th>广告组</th><th>广告位与规格</th>${showGoal?'<th>投放目标</th>':''}<th>状态</th><th class="num">创意</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th><th class="act">操作</th></tr></thead><tbody>${groups.map(g=>{const ga=ads.filter(a=>(a.group||'默认广告组')===g),gi=ga.reduce((s,a)=>s+a.imps,0),gc=ga.reduce((s,a)=>s+a.clicks,0),gctr=gi?(gc/gi*100).toFixed(2)+'%':'—',obj=groupObjects.find(x=>x.name===g);return `<tr><td><div class="cell-main" style="color:var(--accent);cursor:pointer" onclick="CampaignApp.openGroupDetail('${obj?.id||''}','${g.replaceAll("'","&#39;")}')">${g}</div><div class="cell-sub">${obj?.id||'与 SSP 广告组同步'}</div></td><td>${obj?.inventory||cp.placement||'—'}<div class="cell-sub">${ga[0]?.size||FMT[obj?.format]?.name||'待添加创意'}</div></td>${showGoal?`<td>${HostApp.accountEsc(this.groupGoalLabel(obj?.deliveryGoal))}</td>`:''}<td>${this.statusBadge(obj?.status||'active')}</td><td class="num">${ga.length}</td><td class="num">${fmtK(gi)}</td><td class="num">${fmtK(gc)}</td><td class="num">${gctr}</td><td class="act"><button class="btn btn-ghost btn-sm" onclick="CampaignApp.openGroupDetail('${obj?.id||''}','${g.replaceAll("'","&#39;")}')">进入广告组</button></td></tr>`}).join('')||`<tr><td colspan="${showGoal?9:8}"><div class="empty">暂无广告组</div></td></tr>`}</tbody></table></div></div>`;
+    }
     if(tab==='changes') panel.innerHTML=`<div class="card"><div class="card-pad"><div class="timeline-item"><span class="timeline-dot review"></span><div><b>创意内容变更审核中</b><p>图片、主文案与落地页已提交；当前生效版本不受影响。</p><small>今天 10:26 · Amy 提交</small></div><span class="badge amber">审核中</span></div><div class="timeline-item"><span class="timeline-dot ok"></span><div><b>Campaign 由运营同步至 T1</b><p>广告位、投放周期与 SSP 层级关系已建立。</p><small>2026-08-08 16:40 · 系统</small></div><span class="badge green">已完成</span></div></div></div>`;
   },
   objectModelHTML(){
@@ -1226,16 +1345,19 @@ const CampaignApp = {
         <div><dt>花费</dt><dd>${fmtMoney(groupSpend)}</dd></div>
         <div><dt>预算</dt><dd>${fmtMoney(group.budget||0)}</dd></div>
         <div><dt>每日上限</dt><dd>${group.dailyCap?fmtMoney(group.dailyCap):'未单独设置'}</dd></div>
-        <div><dt>计费方式</dt><dd>${group.bidType||'CPM'}</dd></div>
+        ${window.ConversionTracking?`<div><dt>投放目标</dt><dd>${HostApp.accountEsc(this.groupGoalLabel(group.deliveryGoal))}</dd></div>`:''}
+        <div><dt>竞价方式</dt><dd>${group.bidType||'CPM'}</dd></div>
         <div><dt>出价</dt><dd>${fmtMoney(group.bid||0)}</dd></div>
       </dl>
     </div>`)}
     ${('')}
-    <div class="card creative-priority-card"><div class="card-head"><div><b>广告创意</b><div class="cell-sub">审核状态说明内容是否可用；投放状态同时受计划、广告组和创意自身状态影响</div></div>${(`<div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="CampaignApp.openNewCreativeForGroup('${group.id}')">${svg(I.plus)}新建创意</button>`)}</div><div class="table-wrap"><table><thead><tr><th>广告创意</th><th>素材规格</th><th>审核状态</th><th>投放状态</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th><th>更新时间</th><th class="act">操作</th></tr></thead><tbody>${ads.map(a=>{const ctr=a.imps?((a.clicks||0)/a.imps*100).toFixed(2)+'%':'—',creativeIssue=this.creativeDeliveryIssue(a,group,cp),reviewState=a.pendingVersion?'<span class="badge green">当前版本已通过</span><div class="cell-sub" style="margin-top:4px">'+(a.pendingVersion.status==='rejected'?'新版本被驳回':'新版本审核中')+'</div>':this.statusBadge(a.status),canToggle=isRtb&&['active','paused'].includes(a.status),toggleLabel=a.status==='paused'?'恢复':'暂停',updated=a.pendingVersion?.submittedAt?new Date(a.pendingVersion.submittedAt).toLocaleDateString('zh-CN'):a.updated||a.created||'—';return `<tr><td><div class="cell-flex">${creativeThumb(a)}<div><button class="link-btn" onclick="CampaignApp.openCreativePreview('${a.id}')"><b>${a.name}</b></button><div class="cell-sub">${a.id} · V${a.version||1} · ${a.headline||'未填写标题'}</div></div></div></td><td>${a.size||'—'}</td><td>${reviewState}</td><td><span class="badge ${creativeIssue.cls}">${creativeIssue.label}</span></td><td class="num">${fmtK(a.imps||0)}</td><td class="num">${fmtK(a.clicks||0)}</td><td class="num">${ctr}</td><td>${updated}</td><td class="act"><div class="cell-flex"><button class="plan-row-action" onclick="CampaignApp.openCreative('${a.id}')">${svg(I.edit)}编辑</button>${canToggle?`<button class="plan-row-action" onclick="CampaignApp.confirmCreativeStatus('${a.id}')">${svg(a.status==='paused'?I.play:I.pause)}${toggleLabel}</button>`:''}<button class="plan-row-action" onclick="CampaignApp.openCopyCreative('${a.id}','groupdetail')">${svg(I.copy)}复制</button><button class="plan-row-action" onclick="CampaignApp.confirmDeleteDeliveryObject('creative','${a.id}')">${svg(I.trash)}删除</button></div></td></tr>`}).join('')||`<tr><td colspan="9"><div class="empty">${svg(I.creative)}<div>当前广告组还没有广告创意</div>${(`<button class="btn btn-primary btn-sm" onclick="CampaignApp.openNewCreativeForGroup('${group.id}')">创建第一条创意</button>`)}</div></td></tr>`}</tbody></table></div></div>`;
+    ${location.pathname.endsWith('/ops.html')?window.TrafficListScopes?.summaryHTML('group',group.id)||'':''}
+    <div class="card creative-priority-card"><div class="card-head"><div><b>广告创意</b><div class="cell-sub">审核状态说明内容是否可用；投放状态同时受计划、广告组和创意自身状态影响</div></div>${(`<div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="CampaignApp.openNewCreativeForGroup('${group.id}')">${svg(I.plus)}新建创意</button>`)}</div><div class="table-wrap"><table><thead><tr><th>广告创意</th><th>素材规格</th><th>审核状态</th><th>投放状态</th><th class="num">曝光</th><th class="num">点击</th><th class="num">CTR</th><th>更新时间</th><th class="act">操作</th></tr></thead><tbody>${ads.map(a=>{const ctr=a.imps?((a.clicks||0)/a.imps*100).toFixed(2)+'%':'—',creativeIssue=this.creativeDeliveryIssue(a,group,cp),reviewState=a.pendingVersion?'<span class="badge green">当前版本已通过</span><div class="cell-sub" style="margin-top:4px">'+(a.pendingVersion.status==='rejected'?'新版本被驳回':'新版本审核中')+'</div>':this.statusBadge(a.status),canToggle=isRtb&&['active','paused'].includes(a.status),toggleLabel=a.status==='paused'?'恢复':'暂停',updated=a.pendingVersion?.submittedAt?new Date(a.pendingVersion.submittedAt).toLocaleDateString('zh-CN'):a.updated||a.created||'—';return `<tr><td><div class="cell-flex">${creativeThumb(a)}<div><button class="link-btn" onclick="CampaignApp.openCreativePreview('${a.id}')"><b>${a.name}</b></button><div class="cell-sub">${a.id} · V${a.version||1} · ${a.headline||'未填写标题'}</div></div></div></td><td>${a.size||'—'}</td><td>${reviewState}</td><td>${this.creativeDiagnosticStatus(a.id,creativeIssue,this.creativeDiagnostic(a,group,cp))}</td><td class="num">${fmtK(a.imps||0)}</td><td class="num">${fmtK(a.clicks||0)}</td><td class="num">${ctr}</td><td>${updated}</td><td class="act"><div class="cell-flex"><button class="plan-row-action" onclick="CampaignApp.openCreative('${a.id}')">${svg(I.edit)}编辑</button>${canToggle?`<button class="plan-row-action" onclick="CampaignApp.confirmCreativeStatus('${a.id}')">${svg(a.status==='paused'?I.play:I.pause)}${toggleLabel}</button>`:''}<button class="plan-row-action" onclick="CampaignApp.openCopyCreative('${a.id}','groupdetail')">${svg(I.copy)}复制</button><button class="plan-row-action" onclick="CampaignApp.confirmDeleteDeliveryObject('creative','${a.id}')">${svg(I.trash)}删除</button></div></td></tr>`}).join('')||`<tr><td colspan="9"><div class="empty">${svg(I.creative)}<div>当前广告组还没有广告创意</div>${(`<button class="btn btn-primary btn-sm" onclick="CampaignApp.openNewCreativeForGroup('${group.id}')">创建第一条创意</button>`)}</div></td></tr>`}</tbody></table></div></div>`;
   },
   openCreativePreview(id){
     const a=DB.creatives.find(x=>x.id===id);if(!a)return;const cp=DB.campaigns.find(c=>c.id===a.camp)||{},group=(DB.adGroups||[]).find(g=>g.id===a.groupId)||{},asset=DB.assetFiles.find(f=>f.id===a.assetId)||{},issue=this.creativeDeliveryIssue(a,group,cp),ctr=a.imps?((a.clicks||0)/a.imps*100).toFixed(2)+'%':'—';
-    this.modal(`<div class="modal-head"><div><h3>${a.name}</h3><p>${a.id} · 当前版本 V${a.version||1}</p></div><div class="spacer"></div><span class="badge ${issue.cls}">${issue.label}</span><button class="icon-btn" onclick="CampaignApp.closeModal()">${svg(I.x)}</button></div><div class="modal-body">${a.pendingVersion?`<div class="notice info" style="margin-bottom:16px"><b>${a.pendingVersion.status==='rejected'?'新版本被驳回':'新版本审核中'}</b><div style="margin-top:5px">当前展示的是已通过的 V${a.version||1}；实际投放受启停、排期和预算约束。新内容审核通过后才会替换。</div></div>`:''}<div class="creative-preview-modal"><div class="creative-preview-large">${creativeThumb(a)}<span>${asset.name||a.size||'当前素材'}</span></div><div><dl class="delivery-readonly-grid"><div class="wide"><dt>所属广告计划</dt><dd>${cp.name||'—'}</dd></div><div class="wide"><dt>所属广告组</dt><dd>${group.name||a.group||'—'}</dd></div><div><dt>素材规格</dt><dd>${a.size||asset.dim||'—'}</dd></div><div><dt>曝光</dt><dd>${fmtK(a.imps||0)}</dd></div><div><dt>点击</dt><dd>${fmtK(a.clicks||0)}</dd></div><div><dt>CTR</dt><dd>${ctr}</dd></div><div><dt>广告形式</dt><dd>${({splashimg:'开屏',feed:'信息流',bbanner:'横幅',rect:'矩形',micon:'图标',text:'文字'})[a.fmt]||FMT[a.fmt]?.name||'—'}</dd></div><div class="wide"><dt>标题</dt><dd>${a.headline||'—'}</dd></div><div class="wide"><dt>描述</dt><dd>${a.description||'—'}</dd></div><div class="wide"><dt>CTA文案</dt><dd>${a.cta||'—'}</dd></div><div><dt>跳转类型</dt><dd>外部跳转</dd></div><div class="wide"><dt>目标链接</dt><dd class="mono">${a.landing||'—'}</dd></div></dl></div></div>${this.creativeSourcePreviewHTML(a)}</div><div class="modal-foot"><div class="spacer"></div><button class="btn btn-primary" onclick="CampaignApp.closeModal()">关闭</button></div>`,true);
+    const showPendingNotice=a.pendingVersion&&(a.pendingVersion.status!=='rejected'||!window.CreativeDeliveryDiagnostics);
+    this.modal(`<div class="modal-head"><div><h3>${a.name}</h3><p>${a.id} · 当前版本 V${a.version||1}</p></div><div class="spacer"></div><span class="badge ${issue.cls}">${issue.label}</span><button class="icon-btn" onclick="CampaignApp.closeModal()">${svg(I.x)}</button></div><div class="modal-body">${showPendingNotice?`<div class="notice info" style="margin-bottom:16px"><b>${a.pendingVersion.status==='rejected'?'新版本被驳回':'新版本审核中'}</b><div style="margin-top:5px">当前展示的是已通过的 V${a.version||1}；实际投放受启停、排期和预算约束。新内容审核通过后才会替换。</div></div>`:''}<div class="creative-preview-modal"><div class="creative-preview-large">${creativeThumb(a)}<span>${asset.name||a.size||'当前素材'}</span></div><div><dl class="delivery-readonly-grid"><div class="wide"><dt>所属广告计划</dt><dd>${cp.name||'—'}</dd></div><div class="wide"><dt>所属广告组</dt><dd>${group.name||a.group||'—'}</dd></div><div><dt>素材规格</dt><dd>${a.size||asset.dim||'—'}</dd></div><div><dt>曝光</dt><dd>${fmtK(a.imps||0)}</dd></div><div><dt>点击</dt><dd>${fmtK(a.clicks||0)}</dd></div><div><dt>CTR</dt><dd>${ctr}</dd></div><div><dt>广告形式</dt><dd>${({splashimg:'开屏',feed:'信息流',bbanner:'横幅',rect:'矩形',micon:'图标',text:'文字'})[a.fmt]||FMT[a.fmt]?.name||'—'}</dd></div><div class="wide"><dt>标题</dt><dd>${a.headline||'—'}</dd></div><div class="wide"><dt>描述</dt><dd>${a.description||'—'}</dd></div><div class="wide"><dt>CTA文案</dt><dd>${a.cta||'—'}</dd></div><div><dt>跳转类型</dt><dd>外部跳转</dd></div><div class="wide"><dt>目标链接</dt><dd class="mono">${a.landing||'—'}</dd></div></dl></div></div>${this.creativeSourcePreviewHTML(a)}</div><div class="modal-foot"><div class="spacer"></div><button class="btn btn-primary" onclick="CampaignApp.closeModal()">关闭</button></div>`,true);
   },
   confirmGroupStatus(id,returnPage='groupdetail'){
     const group=(DB.adGroups||[]).find(g=>g.id===id);if(!group||!['active','paused'].includes(group.status))return;
@@ -1451,19 +1573,28 @@ const CampaignApp = {
       <div class="unified-paper">
         <section class="paper-level" id="uf-campaign" data-level="01"><div class="level-heading"><span>01</span><div><h2>广告计划</h2><p>设置本次投放的周期、预算和计划名称</p></div><em>当前步骤</em></div>
           <div class="paper-block"><h3>投放周期与预算</h3><div class="pill-group" id="ufDuration"><label class="radio-pill sel" data-value="fixed" onclick="CampaignApp.pickUfDuration(this)"><b>固定周期</b><small>总预算，可设每日上限</small></label><label class="radio-pill" data-value="ongoing" onclick="CampaignApp.pickUfDuration(this)"><b>长期投放</b><small>只设置每日预算</small></label></div><div class="input-row" style="margin-top:14px"><div class="field"><label>开始日期<span class="req">*</span></label><input class="input" type="date" id="ufPlanStart" value="2026-08-12" onchange="CampaignApp.updateUfPlanName()"></div><div class="field" id="ufPlanEndField"><label>结束日期<span class="req">*</span></label><input class="input" type="date" id="ufPlanEnd" value="2026-08-31" onchange="CampaignApp.updateUfPlanName()"></div></div><div id="ufFixedBudget"><div class="input-row"><div class="field"><label>活动总预算（USD）<span class="req">*</span></label><input class="input" id="ufTotal" value="5000"></div><div class="field"><label>每日上限（选填）</label><input class="input" id="ufDailyCap" placeholder="如：300"></div></div></div><div id="ufOngoingBudget" style="display:none"><div class="field"><label>每日预算（USD）<span class="req">*</span></label><input class="input" id="ufDaily" value="150"></div></div></div>
-          <div class="paper-block"><h3>计划名称</h3><div class="field"><label>命名方式</label><div class="pill-group compact-pill-group" id="ufNameMode"><label class="radio-pill sel" data-value="auto" onclick="CampaignApp.pickUfNameMode(this)"><b>自动生成</b><small>随投放周期同步更新</small></label><label class="radio-pill" data-value="custom" onclick="CampaignApp.pickUfNameMode(this)"><b>自定义名称</b><small>由你填写，周期变化不会影响</small></label></div></div><div class="field" style="margin-bottom:0"><label>计划名称<span class="req">*</span></label><input class="input" id="ufPlanName" data-advertiser="${advertiserName}" oninput="CampaignApp.ufCustomPlanName=this.value" readonly><div class="hint" id="ufPlanNameHint">名称由广告主、周期类型、投放日期和顺序号自动生成。</div></div></div><div class="level-actions"><span>确认后继续设置广告组，数据将在最终提交时创建</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfCampaign()">确认广告计划并继续 →</button></div>
+          <div class="paper-block"><h3>计划名称</h3><div class="field"><label>命名方式</label><div class="pill-group compact-pill-group" id="ufNameMode"><label class="radio-pill sel" data-value="auto" onclick="CampaignApp.pickUfNameMode(this)"><b>自动生成</b><small>随投放周期同步更新</small></label><label class="radio-pill" data-value="custom" onclick="CampaignApp.pickUfNameMode(this)"><b>自定义名称</b><small>由你填写，周期变化不会影响</small></label></div></div><div class="field" style="margin-bottom:0"><label>计划名称<span class="req">*</span></label><input class="input" id="ufPlanName" data-advertiser="${advertiserName}" oninput="CampaignApp.ufCustomPlanName=this.value" readonly><div class="hint" id="ufPlanNameHint">名称由广告主、周期类型、投放日期和顺序号自动生成。</div></div></div>${this.trafficListFieldHTML('ufCampaignTrafficLists')}<div class="level-actions"><span>确认后继续设置广告组，数据将在最终提交时创建</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfCampaign()">确认广告计划并继续 →</button></div>
         </section>
         <section class="paper-level stage-hidden" id="uf-group" data-level="02"><div class="level-heading"><span>02</span><div><h2>广告组</h2><p>设置出价、定向和可投放库存</p></div><em>当前步骤</em></div>
           <div class="paper-block"><h3>基本信息与继承设置</h3><div class="field"><label>广告组名称<span class="req">*</span></label><input class="input" id="ufGroupName" placeholder="如：信息流｜德国法国｜01"></div><div class="inherit-card"><div class="inherit-card-copy"><div class="inherit-card-title"><span class="inherit-card-tag">默认继承</span><b>已沿用广告计划设置</b></div><small id="ufInheritSummary">确认广告计划后，将自动带入周期、预算与均匀投放节奏。</small></div><button class="btn btn-ghost btn-sm inherit-card-action" aria-expanded="false" onclick="CampaignApp.toggleUfGroupAdvanced(this)">调整广告组设置</button></div><div id="ufGroupAdvanced" style="display:none"><div class="notice info" style="margin-top:14px">调整后广告组排期独立存储，不持续联动，但始终受 Campaign 硬边界限制。</div><div class="input-row" style="margin-top:14px"><div class="field"><label>开始日期</label><input class="input" type="date" id="ufGroupStart" value="2026-08-12"></div><div class="field"><label>结束日期</label><input class="input" type="date" id="ufGroupEnd" value="2026-08-31"></div></div><div class="input-row"><div class="field"><label id="ufGroupBudgetLabel">广告组分配预算（USD）<span class="req">*</span></label><input class="input" id="ufGroupBudget" value="5000"></div><div class="field"><label>广告组每日上限（选填）</label><input class="input" id="ufGroupCap"></div></div><div class="field" style="margin-bottom:0"><label>投放节奏</label><div class="pill-group" id="ufPace"><label class="radio-pill sel" data-value="even" onclick="CampaignApp.pickRadio(this)"><b>均匀投放</b></label><label class="radio-pill" data-value="fast" onclick="CampaignApp.pickRadio(this)"><b>加速投放</b></label></div></div></div></div>
-          <div class="paper-block"><h3>竞价、定向与库存</h3><div class="input-row"><div class="field"><label>竞价方式</label><select class="select" id="ufBidType"><option value="CPM">按曝光竞价（CPM）</option><option value="CPC">按点击竞价（CPC）</option></select></div><div class="field"><label>手动出价（USD）<span class="req">*</span></label><input class="input" id="ufBid" value="2.40"></div></div><div class="input-row"><div class="field"><label>地域</label><select class="select" id="ufGeo"><option>不限</option><option>指定地区</option></select></div><div class="field"><label>设备</label><select class="select" id="ufDevice"><option>不限</option><option>Android</option><option>iOS</option><option>PC</option></select></div></div><div class="input-row"><div class="field"><label>广告形式<span class="req">*</span></label><select class="select" id="ufFormat" onchange="CampaignApp.updateUfFormat()"><option value="splashimg">开屏</option><option value="feed" selected>信息流</option><option value="bbanner">横幅</option><option value="rect">矩形</option><option value="micon">图标</option><option value="text">文字</option></select></div><div class="field"><label>投放范围</label><select class="select" id="ufInventory"><option>全部兼容库存</option><option>指定 App</option><option>指定广告位</option></select></div></div><div class="hint" id="ufFormatHint">库存与“信息流”联动；第三层只展示兼容素材。</div><!-- RTA_UNIFIED_GROUP_SLOT --><div class="notice info" style="margin-top:14px">平台会在后台统一控制重复曝光，客户前台不开放频控阈值。</div></div><div class="level-actions"><span>确认后继续设置广告创意，数据将在最终提交时创建</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfGroup()">确认广告组并继续 →</button></div>
+          <div class="paper-block"><h3>竞价、定向与库存</h3>${this.groupGoalField('ufGroupGoal')}${this.groupBidFields('uf','ufGroupGoal')}
+            <div class="input-row group-targeting-row">
+              ${this.groupRegionField('ufGeo')}
+              <div class="field"><label>设备</label><select class="select" id="ufDevice"><option>不限</option><option>Android</option><option>iOS</option><option>HarmonyOS</option><option>PC</option></select></div>
+              <div class="field"><label for="ufNetwork">网络</label><select class="select" id="ufNetwork"><option>不限</option><option>4G</option><option>5G</option><option>WiFi</option></select></div>
+              <div class="field"><label for="ufFormat">广告形式<span class="req">*</span></label><select class="select" id="ufFormat" onchange="CampaignApp.updateUfFormat()"><option value="splashimg">开屏</option><option value="feed" selected>信息流</option><option value="bbanner">横幅</option><option value="rect">矩形</option><option value="micon">图标</option><option value="text">文字</option></select></div>
+            </div>
+            <div class="field"><label for="ufInventory">投放范围</label><select class="select" id="ufInventory"><option>全部兼容库存</option><option>指定 App</option><option>指定广告位</option></select></div>
+            <div class="hint" id="ufFormatHint">库存与“信息流”联动；第三层只展示兼容素材。</div><div class="notice info" style="margin-top:14px">平台会在后台统一控制重复曝光，客户前台不开放频控阈值。</div></div>${this.trafficListFieldHTML('ufGroupTrafficLists')}<div class="level-actions"><span>确认后继续设置广告创意，数据将在最终提交时创建</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfGroup()">确认广告组并继续 →</button></div>
         </section>
         <section class="paper-level stage-hidden" id="uf-creative" data-level="03"><div class="level-heading"><span>03</span><div><h2>广告创意</h2><p>选择素材，并设置文案和目标链接</p></div><em>当前步骤</em></div>
-          <div class="paper-block"><h3>创意内容</h3><div class="field"><label>广告创意名称<span class="req">*</span></label><input class="input" id="ufCreativeName" placeholder="如：欧洲夏促信息流 A"></div><div class="field"><label>主素材<span class="req">*</span></label><div class="flex between creative-material-toolbar"><span class="cell-sub">仅显示符合当前广告组规格的素材</span><div class="creative-material-actions"><button class="btn btn-ghost btn-sm" onclick="CampaignApp.openUfUpload()">${svg(I.upload)}上传新素材</button><button class="btn btn-primary btn-sm creative-library-entry" onclick="CampaignApp.openUfAssetLibrary()">${svg(I.image)}从素材库选择 →</button></div></div><div class="asset-grid" id="ufAssets">${assets.map((f,i)=>`<div class="asset-cell ${i===0?'picked':''}" data-id="${f.id}" onclick="CampaignApp.pickCompatibleAsset(this)"><div class="asset-thumb" style="height:64px">${svg(I.image)}</div><div class="asset-meta"><div class="asset-name">${f.name}</div><div class="asset-sub">${f.dim} · ${f.size}</div></div></div>`).join('')}</div></div><div class="field"><label>标题 / 文案</label><input class="input" id="ufHeadline" maxlength="100" placeholder="选填，最多100字"></div><div class="field"><label>描述</label><textarea class="input" id="ufDescription" maxlength="200" placeholder="选填，最多200字"></textarea></div><div class="field"><label>CTA文案</label><input class="input" id="ufCta" maxlength="20" placeholder="选填，最多20字"></div><div class="input-row"><div class="field"><label>跳转类型</label><select class="select" id="ufJump"><option>外部跳转</option></select></div><div class="field"><label>目标链接<span class="req">*</span></label><input class="input mono" id="ufLanding" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" onblur="CampaignApp.completeLandingUrl(this)" maxlength="500" placeholder="https://example.com/landing"></div></div></div><div class="level-actions"><span>创建创意后继续选择本次投放使用的广告源</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfCreative()">创建创意并添加广告源 →</button></div>
+          <div class="paper-block"><h3>创意内容</h3><div class="field"><label>广告创意名称<span class="req">*</span></label><input class="input" id="ufCreativeName" placeholder="如：欧洲夏促信息流 A"></div><div class="field"><label>主素材<span class="req">*</span></label><div class="flex between creative-material-toolbar"><span class="cell-sub">仅显示符合当前广告组规格的素材</span><div class="creative-material-actions"><button class="btn btn-ghost btn-sm" onclick="CampaignApp.openUfUpload()">${svg(I.upload)}上传新素材</button><button class="btn btn-primary btn-sm creative-library-entry" onclick="CampaignApp.openUfAssetLibrary()">${svg(I.image)}从素材库选择 →</button></div></div><div class="asset-grid" id="ufAssets">${assets.map((f,i)=>`<div class="asset-cell ${i===0?'picked':''}" data-id="${f.id}" onclick="CampaignApp.pickCompatibleAsset(this)"><div class="asset-thumb" style="height:64px">${svg(I.image)}</div><div class="asset-meta"><div class="asset-name">${f.name}</div><div class="asset-sub">${f.dim} · ${f.size}</div></div></div>`).join('')}</div></div><div class="field"><label>标题 / 文案</label><input class="input" id="ufHeadline" maxlength="100" placeholder="选填，最多100字"></div><div class="field"><label>描述</label><textarea class="input" id="ufDescription" maxlength="200" placeholder="选填，最多200字"></textarea></div><div class="field"><label>CTA文案</label><input class="input" id="ufCta" maxlength="20" placeholder="选填，最多20字"></div><div class="input-row"><div class="field"><label>跳转类型</label><select class="select" id="ufJump"><option>外部跳转</option></select></div>${this.creativeLandingField()}</div></div><div class="level-actions"><span>创建创意后继续选择本次投放使用的广告源</span><button class="btn btn-ghost" onclick="CampaignApp.cancelUnified()">取消创建</button><button class="btn btn-primary" onclick="CampaignApp.saveUfCreative()">创建创意并添加广告源 →</button></div>
         </section>
       </div></main>
     </div>`;
   },
   after_newplan(){
+    this.trafficListOwnerId=window.TrafficListScopes?.ownerId()||'';
     const actionLabels=[
       ['CampaignApp.saveUfCampaign()','确认广告计划并设置广告组'],
       ['CampaignApp.saveUfGroup()','确认广告组并设置广告创意'],
@@ -1488,6 +1619,7 @@ const CampaignApp = {
     this.setUfActiveStep('uf-campaign');
     if(this.editFlow){this.initUnifiedEditFlow();return;}
     this.ufWorking=null;this.ufInitialDirty=false;
+    this.mountUfCampaignTrafficLists();this.mountUfGroupTrafficLists();
     document.querySelector('.unified-create').addEventListener('input',()=>{this.ufInitialDirty=true;});
     this.ufCustomPlanName='';
     this.updateUfPlanName();
@@ -1510,6 +1642,265 @@ const CampaignApp = {
     const page=this.ufExitPage||'plans';this.ufExitPage=null;this.ufWorking=null;this.ufInitialDirty=false;this.pendingSourceSubmission=null;this.sourceEndpointSelection=null;this.assetPickerDraft=null;this.resumeCampId=null;this.closeModal();this.go(page);
   },
   setUfValue(id,value){const el=document.getElementById(id);if(el)el.value=value??'';},
+  canSelectTrafficLists(){return location.pathname.endsWith('/ops.html')||!!window.TrafficListScopes;},
+  trafficListFieldHTML(key){
+    if(!this.canSelectTrafficLists())return '';
+    const html=window.TrafficListScopes?.fieldHTML(key)||'';
+    return html?`<div class="paper-block delivery-traffic-lists">${html}</div>`:'';
+  },
+  trafficListValues(scope,record){
+    const api=window.TrafficListScopes;
+    const saved=(scope==='campaign'?DB.campaigns:DB.adGroups||[]).includes(record);
+    if(!saved&&Array.isArray(record?.trafficListIds))return [...record.trafficListIds];
+    return api&&record?.id?api.getLocal(scope,record.id):[...(record?.trafficListIds||[])];
+  },
+  readTrafficListField(key,scope,record){
+    const api=window.TrafficListScopes,element=document.getElementById(key);
+    return api&&element?.dataset.tlMounted==='true'?api.readField(key):this.trafficListValues(scope,record);
+  },
+  trafficListItemValues(scope,record){
+    const saved=(scope==='campaign'?DB.campaigns:DB.adGroups||[]).includes(record);
+    if(!saved&&record?.trafficListItems)return structuredClone(record.trafficListItems);
+    return window.TrafficListScopes&&record?.id?window.TrafficListScopes.getLocalItems(scope,record.id):{};
+  },
+  readTrafficListItems(key,scope,record){
+    const api=window.TrafficListScopes,element=document.getElementById(key);
+    return api&&element?.dataset.tlMounted==='true'?api.readFieldItems(key):this.trafficListItemValues(scope,record);
+  },
+  mountUfCampaignTrafficLists(campaign=null,value,items){
+    const api=window.TrafficListScopes;
+    if(!api||!document.getElementById('ufCampaignTrafficLists'))return;
+    api.mountField('ufCampaignTrafficLists',{scope:'campaign',id:campaign?.id||this.ufWorking?.existingCampaignId||'',value:value??this.trafficListValues('campaign',campaign),
+      itemsByList:items??this.trafficListItemValues('campaign',campaign),
+      onChange:()=>{this.ufInitialDirty=true;api.refreshFields?.();}});
+  },
+  mountUfGroupTrafficLists(group=null,value,items){
+    const api=window.TrafficListScopes;
+    if(!api||!document.getElementById('ufGroupTrafficLists'))return;
+    const campaign=DB.campaigns.find(item=>item.id===(group?.camp||this.ufWorking?.existingCampaignId));
+    api.mountField('ufGroupTrafficLists',{scope:'group',id:group?.id||'',parentId:group?.camp||this.ufWorking?.existingCampaignId||'',value:value??this.trafficListValues('group',group),
+      itemsByList:items??this.trafficListItemValues('group',group),
+      parentValue:()=>this.readTrafficListField('ufCampaignTrafficLists','campaign',this.ufWorking?.campaign||campaign),
+      parentItemsByList:()=>this.readTrafficListItems('ufCampaignTrafficLists','campaign',this.ufWorking?.campaign||campaign),
+      onChange:()=>{this.ufInitialDirty=true;}});
+  },
+  validateTrafficListValues(values,ownerId=this.trafficListOwnerId){
+    const api=window.TrafficListScopes;
+    if(!api)return true;
+    if(ownerId!==api.ownerId()||values.some(ids=>!api.validateIds(ids||[],{ownerId}))){
+      this.toast('黑白名单或广告主主体已变更，请重新检查名单配置','warn');return false;
+    }
+    return true;
+  },
+  persistTrafficListScopes(changes,ownerId=this.trafficListOwnerId){
+    const api=window.TrafficListScopes;
+    if(!api||!changes.length)return true;
+    if(api.setMany(changes,{ownerId}))return true;
+    this.toast('黑白名单关联保存失败，请检查名单配置后重试','warn');return false;
+  },
+  restoreDeliveryObject(target,previous){
+    Object.keys(target).forEach(key=>delete target[key]);Object.assign(target,previous);
+  },
+  groupRegionOption({name,search}){
+    const esc=value=>this.sourceEsc(value);
+    return `<label class="group-region-option" data-search="${esc(search)}"><input type="checkbox" value="${esc(name)}"><span>${esc(name)}</span></label>`;
+  },
+  groupRegionField(id){
+    const catalog=window.DspRegionCatalog;
+    if(!catalog)return `<div class="field"><label for="${id}">地域</label><select class="select" id="${id}"><option>不限</option><option>指定地区</option></select></div>`;
+    return `<div class="field group-region-field">
+      <span class="group-region-label" id="${id}Label">地域</span>
+      <input type="hidden" id="${id}" value="[]">
+      <details class="group-region-picker" id="${id}Picker"
+        ontoggle="if(this.open)CampaignApp.positionGroupRegionMenu(this)"
+        onkeydown="if(event.key==='Escape'&&this.open){event.preventDefault();this.open=false;this.querySelector('summary').focus()}">
+        <summary class="select" aria-labelledby="${id}Label ${id}Summary"><span id="${id}Summary">不限</span></summary>
+        <div class="group-region-menu">
+          <input class="input" type="search" aria-label="搜索国家或地区" placeholder="搜索中文、英文或代码"
+            oninput="event.stopPropagation();CampaignApp.filterGroupRegions('${id}',this.value)" onkeydown="if(event.key==='Enter')event.preventDefault()">
+          <button class="group-region-reset" type="button" aria-pressed="true" onclick="CampaignApp.changeGroupRegions('${id}')">不限</button>
+          <div class="group-region-options" role="group" aria-labelledby="${id}Label" onchange="CampaignApp.changeGroupRegions('${id}',event.target)">
+            ${catalog.options.map(option=>this.groupRegionOption(option)).join('')}
+            <p class="cell-sub group-region-empty" hidden>没有匹配的国家或地区</p>
+          </div>
+        </div>
+      </details>
+    </div>`;
+  },
+  storedGroupRegions(group){
+    const unrestricted=['不限','指定地区','全球','🌍 全球','ALL'];
+    if(unrestricted.includes(group.geo)&&group.geo!=='指定地区')return [];
+    const saved=Array.isArray(group.regions)&&group.regions.length
+      ?group.regions:unrestricted.includes(group.geo)?[]:String(group.geo||'').split(/[、,，;；\r\n]/);
+    const catalog=window.DspRegionCatalog;
+    return [...new Set(saved.map(value=>{
+      const name=String(value??'').trim();
+      return catalog?.options.find(option=>option.code===name.toUpperCase())?.name||name;
+    }).filter(name=>name&&!unrestricted.includes(name)))];
+  },
+  groupRegionTargeting(id){
+    const field=document.getElementById(id);
+    if(field?.type!=='hidden')return {geo:this.ufVal(id)||'不限'};
+    const regions=JSON.parse(field.value);
+    return {geo:regions===null||regions.length?'指定地区':'不限',regions:regions||[]};
+  },
+  filterGroupRegions(id,query){
+    const picker=document.getElementById(id+'Picker');
+    const terms=window.DspRegionCatalog.searchKey(query).split(/\s+/).filter(Boolean);
+    const options=[...picker.querySelectorAll('.group-region-option')];
+    for(const option of options)option.hidden=!terms.every(term=>option.dataset.search.includes(term));
+    picker.querySelector('.group-region-empty').hidden=options.some(option=>!option.hidden);
+  },
+  positionGroupRegionMenu(picker){
+    const trigger=picker.querySelector('summary').getBoundingClientRect();
+    const menu=picker.querySelector('.group-region-menu');
+    const spaceBelow=window.innerHeight-trigger.bottom;
+    picker.classList.toggle('opens-up',menu.offsetHeight+6>spaceBelow&&trigger.top>spaceBelow);
+    menu.querySelector('input[type=search]').focus({preventScroll:true});
+  },
+  setGroupRegions(id,regions){
+    const picker=document.getElementById(id+'Picker');
+    if(!picker)return;
+    const field=document.getElementById(id);
+    if(regions===undefined)regions=JSON.parse(field.value);
+    field.value=JSON.stringify(regions);
+    const values=regions||[];
+    const selected=new Set(values);
+    const summary=document.getElementById(id+'Summary');
+    summary.textContent=regions===null?'指定地区（未同步）':values.length>2?`${values.slice(0,2).join('、')}等 ${values.length} 项`:values.join('、')||'不限';
+    summary.title=values.join('、');
+    picker.querySelector('.group-region-reset').setAttribute('aria-pressed',String(regions?.length===0));
+    const inputs=[...picker.querySelectorAll('input[type=checkbox]')];
+    const known=new Set(inputs.map(input=>input.value));
+    const empty=picker.querySelector('.group-region-empty');
+    for(const name of values.filter(value=>!known.has(value))){
+      empty.insertAdjacentHTML('beforebegin',this.groupRegionOption({name,search:window.DspRegionCatalog.searchKey(name)}));
+    }
+    for(const input of picker.querySelectorAll('input[type=checkbox]'))input.checked=selected.has(input.value);
+    this.filterGroupRegions(id,picker.querySelector('input[type=search]').value);
+  },
+  changeGroupRegions(id,input){
+    const {regions}=this.groupRegionTargeting(id);
+    const selected=new Set(input?regions:[]);
+    if(input?.checked)selected.add(input.value);
+    else if(input)selected.delete(input.value);
+    this.setGroupRegions(id,[...selected]);
+    if(id==='ufGeo')this.ufInitialDirty=true;
+  },
+  groupGoalLabel(goal){
+    const type=groupGoalType(goal);
+    if(type==='conversion'&&goal.eventCode){
+      const name=window.ConversionTracking?.eventLabels?.()[goal.eventCode]||goal.eventName||goal.eventCode;
+      return `转化 · ${name}`;
+    }
+    return Object.hasOwn(groupGoalLabels,type)?groupGoalLabels[type]:'未设置';
+  },
+  groupGoalField(id,goal=null){
+    if(!window.ConversionTracking)return '';
+    const isConversion=groupGoalType(goal)==='conversion';
+    const events=window.ConversionTracking.listEvents();
+    const enabled=events.filter(event=>event.enabled);
+    const current=events.find(event=>event.code===goal?.eventCode);
+    const previous=goal?.eventCode&&!current?.enabled
+      ? `<option value="${HostApp.accountEsc(goal.eventCode)}" selected disabled>${HostApp.accountEsc(current?.name||goal.eventName||goal.eventCode)} / ${HostApp.accountEsc(goal.eventCode)}（${current?'已停用':'不可用'}）</option>`
+      : '';
+    return `<div class="group-goal-field" id="${id}Field">
+      <label class="group-goal-toggle" for="${id}-conversion">
+        <span>投放目标</span>
+        <span class="switch">
+          <input type="checkbox" role="switch" id="${id}-conversion" aria-controls="${id}TargetField"${isConversion?' checked':''} onchange="CampaignApp.syncGroupGoalField('${id}')">
+          <span class="slider" aria-hidden="true"></span>
+        </span>
+      </label>
+      <div class="field group-conversion-target" id="${id}TargetField"${isConversion?'':' hidden'}>
+        <label for="${id}Target">转化目标<span class="req" aria-hidden="true">*</span></label>
+        <select class="select" id="${id}Target" aria-describedby="${id}TargetHint ${id}Error"${isConversion?' required':' disabled'} onchange="CampaignApp.clearGroupGoalError('${id}')">
+          <option value="">选择转化事件</option>${previous}
+          ${enabled.map(event=>`<option value="${HostApp.accountEsc(event.code)}"${event.code===goal?.eventCode?' selected':''}>${HostApp.accountEsc(event.name)} / ${HostApp.accountEsc(event.code)}</option>`).join('')}
+        </select>
+        <div class="hint" id="${id}TargetHint">${enabled.length?'选项来自「转化追踪 → 事件管理」中已启用的事件。':'暂无可选事件，请先在「转化追踪 → 事件管理」中启用事件。'}</div>
+      </div>
+      <p class="group-goal-error" id="${id}Error" role="alert"></p>
+    </div>`;
+  },
+  syncGroupGoalField(id){
+    const target=document.getElementById(id+'Target');
+    if(!target)return;
+    const toggle=document.getElementById(id+'-conversion');
+    const isConversion=toggle.checked;
+    const readOnly=!!toggle.closest('.v21-readonly');
+    document.getElementById(id+'TargetField').hidden=!isConversion;
+    target.required=isConversion;
+    target.disabled=!isConversion||readOnly;
+
+    const bidMode=document.querySelector(`select[data-group-goal="${id}"]`);
+    const cpaOption=bidMode?.querySelector('option[value="CPA"]');
+    if(cpaOption){
+      if(isConversion){
+        if(['CPM','CPC'].includes(bidMode.value))bidMode.dataset.otherBidType=bidMode.value;
+        cpaOption.disabled=false;
+        bidMode.value='CPA';
+      }else{
+        if(bidMode.value==='CPA')bidMode.value=bidMode.dataset.otherBidType||'CPM';
+        cpaOption.disabled=true;
+      }
+      cpaOption.hidden=!isConversion;
+      bidMode.disabled=isConversion||readOnly;
+    }
+    this.clearGroupGoalError(id);
+  },
+  clearGroupGoalError(id){
+    const error=document.getElementById(id+'Error');
+    if(!error)return;
+    document.getElementById(id+'Target')?.removeAttribute('aria-invalid');
+    error.textContent='';
+  },
+  readGroupGoal(id,previous=null){
+    const toggle=document.getElementById(id+'-conversion');
+    if(!toggle)return previous;
+    if(!toggle.checked)return groupGoalType(previous)==='conversion'?null:previous;
+    const target=document.getElementById(id+'Target');
+    const event=window.ConversionTracking.listEvents().find(item=>item.enabled&&item.code===target.value);
+    if(!event){
+      document.getElementById(id+'Error').textContent=target.value?'此转化事件已停用或不可用，请重新选择。':'请选择一个已启用的转化目标。';
+      target.setAttribute('aria-invalid','true');
+      target.focus();
+      return false;
+    }
+    return {type:'conversion',eventCode:event.code,eventName:event.name};
+  },
+  groupBidFields(prefix,goalId){
+    return `<div class="input-row">
+      <div class="field"><label for="${prefix}BidType">竞价方式</label>
+        <select class="select" id="${prefix}BidType" data-group-goal="${goalId}">
+          <option value="CPM">按曝光竞价（CPM）</option>
+          <option value="CPC">按点击竞价（CPC）</option>
+          ${window.ConversionTracking?'<option value="CPA" disabled hidden>按转化竞价（CPA）</option>':''}
+        </select>
+      </div>
+      <div class="field"><label for="${prefix}Bid">手动出价（USD）<span class="req">*</span></label><input class="input" id="${prefix}Bid" inputmode="decimal" value="2.40"></div>
+    </div>`;
+  },
+  readGroupBid(prefix,goal){
+    const isConversion=groupGoalType(goal)==='conversion';
+    const bidType=isConversion&&window.ConversionTracking?'CPA':this.ufVal(prefix+'BidType');
+    if(!['CPM','CPC','CPA'].includes(bidType)){
+      this.toast('请选择竞价方式。','warn');
+      return null;
+    }
+    if(bidType==='CPA'&&(!isConversion||!goal?.eventCode)){
+      this.toast('CPA 竞价需要选择转化目标。','warn');
+      return null;
+    }
+    const field=prefix+'Bid';
+    const bid=Number(this.ufVal(field));
+    if(!Number.isFinite(bid)||bid<=0){
+      this.toast('请输入大于 0 的手动出价。','warn');
+      document.getElementById(field)?.focus();
+      return null;
+    }
+    return {bidType,bid};
+  },
   setUfChoice(selector,value,key='value'){
     document.querySelectorAll(selector).forEach(el=>el.classList.toggle('sel',el.dataset[key]===value));
   },
@@ -1524,14 +1915,32 @@ const CampaignApp = {
     document.getElementById('ufPlanEndField').style.display=duration==='ongoing'?'none':'';
     document.getElementById('ufFixedBudget').style.display=duration==='ongoing'?'none':'';
     document.getElementById('ufOngoingBudget').style.display=duration==='ongoing'?'':'none';
-    return {name:cp.name,duration,start:cp.start||'',end:cp.end||'',period:cp.period||(duration==='ongoing'?'长期投放':`${cp.start} 至 ${cp.end}`),budget:cp.budget,totalBudget:cp.totalBudget||cp.budget,dailyBudget:cp.dailyBudget||cp.budget,dailyCap:cp.dailyCap||0};
+    this.mountUfCampaignTrafficLists(cp);
+    return {name:cp.name,duration,start:cp.start||'',end:cp.end||'',period:cp.period||(duration==='ongoing'?'长期投放':`${cp.start} 至 ${cp.end}`),budget:cp.budget,totalBudget:cp.totalBudget||cp.budget,dailyBudget:cp.dailyBudget||cp.budget,dailyCap:cp.dailyCap||0,trafficListIds:this.trafficListValues('campaign',cp),trafficListItems:this.trafficListItemValues('campaign',cp)};
   },
   fillUfGroup(group){
     this.setUfValue('ufGroupName',group.name);this.setUfValue('ufGroupStart',group.start);this.setUfValue('ufGroupEnd',group.end);
-    this.setUfValue('ufGroupBudget',group.budget);this.setUfValue('ufGroupCap',group.dailyCap||'');this.setUfValue('ufBidType',group.bidType||'CPM');this.setUfValue('ufBid',group.bid);
-    this.setUfValue('ufGeo',group.geo||'不限');this.setUfValue('ufDevice',group.device||'不限');this.setUfValue('ufFormat',group.format||'feed');this.setUfValue('ufInventory',group.inventory||'全部兼容库存');
+    this.setUfValue('ufGroupBudget',group.budget);this.setUfValue('ufGroupCap',group.dailyCap||'');
+    const mode=document.getElementById('ufBidType');
+    if(group.bidType==='CPA'&&mode&&!mode.querySelector('[value="CPA"]'))mode.add(new Option('按转化竞价（CPA）','CPA'));
+    if(mode)delete mode.dataset.otherBidType;
+    this.setUfValue('ufBidType',group.bidType||'CPM');
+    this.setUfValue('ufBid',group.bid);
+    const goalField=document.getElementById('ufGroupGoalField');
+    if(goalField){
+      const goal=group.bidType==='CPA'&&groupGoalType(group.deliveryGoal)!=='conversion'
+        ?{type:'conversion'}:group.deliveryGoal;
+      goalField.outerHTML=this.groupGoalField('ufGroupGoal',goal);
+      this.syncGroupGoalField('ufGroupGoal');
+    }
+    if(window.DspRegionCatalog){
+      const regions=this.storedGroupRegions(group);
+      this.setGroupRegions('ufGeo',group.geo==='指定地区'&&!regions.length?null:regions);
+    }else this.setUfValue('ufGeo',group.geo||'不限');
+    this.setUfValue('ufDevice',group.device||'不限');this.setUfValue('ufNetwork',group.network||'不限');this.setUfValue('ufFormat',group.format||'feed');this.setUfValue('ufInventory',group.inventory||'全部兼容库存');
     this.setUfChoice('#ufPace .radio-pill',group.pace||'even');
     const advanced=document.getElementById('ufGroupAdvanced');if(advanced)advanced.style.display='';
+    this.mountUfGroupTrafficLists(group);
     this.updateUfFormat();
   },
   fillUfCreative(creative){
@@ -1575,7 +1984,7 @@ const CampaignApp = {
     }
     const group=(DB.adGroups||[]).find(g=>g.id===(flow.type==='group'?flow.id:this.curGroup));if(!group){this.toast('未找到所属广告组','warn');this.cancelUnified();return;}
     
-    this.ufWorking={campaign:{...cp},group:{...group},existingCampaignId:cp.id};
+    this.ufWorking={campaign:{...cp,trafficListIds:this.trafficListValues('campaign',cp),trafficListItems:this.trafficListItemValues('campaign',cp)},group:{...group,trafficListIds:this.trafficListValues('group',group),trafficListItems:this.trafficListItemValues('group',group)},existingCampaignId:cp.id};
     this.lockUfContextLevel('uf-campaign',`${cp.name} · ${cp.id}`);
     this.unlockUf('uf-group',2);this.fillUfGroup(group);
     if(flow.type==='group'){
@@ -1607,20 +2016,36 @@ const CampaignApp = {
   readUfCampaign(){
     const duration=(document.querySelector('#ufDuration .sel')||{}).dataset?.value||'fixed',name=this.ufVal('ufPlanName'),start=this.ufVal('ufPlanStart'),end=this.ufVal('ufPlanEnd'),total=Number(this.ufVal('ufTotal')||0),daily=Number(this.ufVal('ufDaily')||0);
     if(!name||!start||(duration==='fixed'&&(!end||end<start||!Number.isFinite(total)||total<=0))||(duration==='ongoing'&&(!Number.isFinite(daily)||daily<=0))||!Number.isFinite(Number(this.ufVal('ufDailyCap')||0))||Number(this.ufVal('ufDailyCap')||0)<0){this.toast('请完整、正确地填写广告计划必填项','warn');return null;}
-    return {name,alias:name,duration,start,end:duration==='fixed'?end:'',period:duration==='fixed'?`${start} 至 ${end}`:'长期投放',budget:duration==='fixed'?total:daily,totalBudget:duration==='fixed'?total:0,dailyBudget:duration==='ongoing'?daily:0,dailyCap:Number(this.ufVal('ufDailyCap')||0)};
+    return {name,alias:name,duration,start,end:duration==='fixed'?end:'',period:duration==='fixed'?`${start} 至 ${end}`:'长期投放',budget:duration==='fixed'?total:daily,totalBudget:duration==='fixed'?total:0,dailyBudget:duration==='ongoing'?daily:0,dailyCap:Number(this.ufVal('ufDailyCap')||0),trafficListIds:this.readTrafficListField('ufCampaignTrafficLists','campaign',DB.campaigns.find(item=>item.id===this.ufWorking?.existingCampaignId)||this.ufWorking?.campaign),trafficListItems:this.readTrafficListItems('ufCampaignTrafficLists','campaign',DB.campaigns.find(item=>item.id===this.ufWorking?.existingCampaignId)||this.ufWorking?.campaign)};
   },
   readUfGroup(group,campaignData){
-    const cp=campaignData||DB.campaigns.find(c=>c.id===group?.camp),name=this.ufVal('ufGroupName'),start=this.ufVal('ufGroupStart'),end=this.ufVal('ufGroupEnd'),budget=Number(this.ufVal('ufGroupBudget')||0),bid=Number(this.ufVal('ufBid')||0),limit=cp?.duration==='ongoing'?(cp.dailyBudget||cp.budget):(cp?.totalBudget||cp?.budget);
-    if(!name||!Number.isFinite(budget)||budget<=0||!Number.isFinite(bid)||bid<=0||!Number.isFinite(Number(this.ufVal('ufGroupCap')||0))||Number(this.ufVal('ufGroupCap')||0)<0){this.toast('请填写广告组名称、预算和出价','warn');return null;}if(budget>limit){this.toast('广告组预算不能超过广告计划预算','warn');return null;}
+    const cp=campaignData||DB.campaigns.find(c=>c.id===group?.camp),name=this.ufVal('ufGroupName'),start=this.ufVal('ufGroupStart'),end=this.ufVal('ufGroupEnd'),budget=Number(this.ufVal('ufGroupBudget')||0),limit=cp?.duration==='ongoing'?(cp.dailyBudget||cp.budget):(cp?.totalBudget||cp?.budget);
+    const dailyCap=Number(this.ufVal('ufGroupCap')||0);
+    if(!name||!Number.isFinite(budget)||budget<=0||!Number.isFinite(dailyCap)||dailyCap<0){this.toast('请填写有效的广告组名称和预算','warn');return null;}if(budget>limit){this.toast('广告组预算不能超过广告计划预算','warn');return null;}
     if(!start||start<cp?.start||(end&&end<start)||(cp?.duration!=='ongoing'&&(!end||end>cp?.end))){this.toast('广告组投放周期不能超出广告计划周期','warn');return null;}
-    return {name,start,end,pace:(document.querySelector('#ufPace .sel')||{}).dataset?.value||'even',budget,dailyCap:Number(this.ufVal('ufGroupCap')||0),bidType:this.ufVal('ufBidType'),bid,geo:this.ufVal('ufGeo'),device:this.ufVal('ufDevice'),format:this.ufVal('ufFormat'),inventory:this.ufVal('ufInventory')};
+    const deliveryGoal=this.readGroupGoal('ufGroupGoal',group?.deliveryGoal);
+    if(deliveryGoal===false)return null;
+    const bid=this.readGroupBid('uf',deliveryGoal);
+    if(!bid)return null;
+    const regionalTargeting=this.groupRegionTargeting('ufGeo');
+    if(regionalTargeting.geo==='指定地区'&&regionalTargeting.regions?.length===0){
+      this.toast('请选择国家或地区，或选择不限。','warn');
+      return null;
+    }
+    return {name,start,end,pace:(document.querySelector('#ufPace .sel')||{}).dataset?.value||'even',budget,dailyCap,...bid,...regionalTargeting,device:this.ufVal('ufDevice'),network:this.ufVal('ufNetwork')||'不限',format:this.ufVal('ufFormat'),inventory:this.ufVal('ufInventory'),deliveryGoal,trafficListIds:this.readTrafficListField('ufGroupTrafficLists','group',group||this.ufWorking?.group),trafficListItems:this.readTrafficListItems('ufGroupTrafficLists','group',group||this.ufWorking?.group)};
   },
   saveUnifiedParentCampaign(returnTarget){
-    const cp=DB.campaigns.find(c=>c.id===this.curCamp),data=this.readUfCampaign();if(!cp||!data)return;Object.assign(cp,data);this.ufWorking.campaign={...data};this.save();
+    const cp=DB.campaigns.find(c=>c.id===this.curCamp),data=this.readUfCampaign(),selectLists=!!document.getElementById('ufCampaignTrafficLists');if(!cp||!data||!this.validateTrafficListValues(selectLists?[data.trafficListIds]:[]))return;
+    const previous={...cp};Object.assign(cp,data);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'campaign',id:cp.id,ids:data.trafficListIds,itemsByList:data.trafficListItems}])){this.restoreDeliveryObject(cp,previous);return;}
+    this.ufWorking.campaign={...data};this.save();
     this.completeUfLevel('uf-campaign',`${cp.name} · ${cp.period}`);this.setUfActiveStep(returnTarget);this.jumpUnified(returnTarget);this.toast('广告计划已更新，已返回当前编辑层');
   },
   saveUnifiedParentGroup(){
-    const g=(DB.adGroups||[]).find(x=>x.id===this.curGroup),data=this.readUfGroup(g);if(!g||!data)return;const old=g.name;Object.assign(g,data);DB.creatives.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===old)).forEach(a=>a.group=g.name);this.ufWorking.group={...g};this.save();
+    const g=(DB.adGroups||[]).find(x=>x.id===this.curGroup),data=this.readUfGroup(g),selectLists=!!document.getElementById('ufGroupTrafficLists');if(!g||!data||!this.validateTrafficListValues(selectLists?[data.trafficListIds]:[]))return;
+    const previous={...g},old=g.name;Object.assign(g,data);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'group',id:g.id,ids:data.trafficListIds,itemsByList:data.trafficListItems}])){this.restoreDeliveryObject(g,previous);return;}
+    DB.creatives.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===old)).forEach(a=>a.group=g.name);this.ufWorking.group={...g};this.save();
     this.completeUfLevel('uf-group',`${g.name} · ${g.id}`);this.setUfActiveStep('uf-creative');this.jumpUnified('uf-creative');this.toast('广告组已更新，已返回广告创意');
   },
   validateUfCampaignChildren(id,cp){
@@ -1629,12 +2054,17 @@ const CampaignApp = {
     return true;
   },
   saveUnifiedCampaignEdit(){
-    const cp=DB.campaigns.find(c=>c.id===this.editFlow?.id),data=this.readUfCampaign();if(!cp||!data||!this.validateUfCampaignChildren(cp.id,data))return;Object.assign(cp,data);
+    const cp=DB.campaigns.find(c=>c.id===this.editFlow?.id),data=this.readUfCampaign(),selectLists=!!document.getElementById('ufCampaignTrafficLists');if(!cp||!data||!this.validateUfCampaignChildren(cp.id,data)||!this.validateTrafficListValues(selectLists?[data.trafficListIds]:[]))return;
+    const previous={...cp};Object.assign(cp,data);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'campaign',id:cp.id,ids:data.trafficListIds,itemsByList:data.trafficListItems}])){this.restoreDeliveryObject(cp,previous);return;}
     DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:new Date().toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'编辑广告计划',target:cp.id,result:'成功'});this.finishUnifiedEdit('广告计划已更新');
   },
   saveUnifiedGroupEdit(){
     const cp=DB.campaigns.find(c=>c.id===this.curCamp),g=(DB.adGroups||[]).find(x=>x.id===this.editFlow?.id);if(!cp||!g)return;
-    const groupData=this.readUfGroup(g,cp);if(!groupData)return;const old=g.name;Object.assign(g,groupData);DB.creatives.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===old)).forEach(a=>a.group=g.name);
+    const groupData=this.readUfGroup(g,cp),selectLists=!!document.getElementById('ufGroupTrafficLists');if(!groupData||!this.validateTrafficListValues(selectLists?[groupData.trafficListIds]:[]))return;
+    const previous={...g},old=g.name;Object.assign(g,groupData);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'group',id:g.id,ids:groupData.trafficListIds,itemsByList:groupData.trafficListItems}])){this.restoreDeliveryObject(g,previous);return;}
+    DB.creatives.filter(a=>a.groupId===g.id||(!a.groupId&&a.camp===g.camp&&a.group===old)).forEach(a=>a.group=g.name);
     DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:new Date().toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'编辑广告组',target:g.id,result:'成功'});this.finishUnifiedEdit('广告组已更新');
   },
   saveUnifiedCreativeCopy(){
@@ -1642,7 +2072,7 @@ const CampaignApp = {
     const name=this.ufVal('ufCreativeName'),landing=this.ufVal('ufLanding'),assetEl=this.selectedCreativeAsset();if(!name||!landing||(!this.isTextCreative()&&!assetEl)){this.toast('请填写创意名称和目标链接，并完成创意内容','warn');return;}
     if(DB.creatives.some(item=>item.name===name)){this.toast('创意名称已存在，请换一个名称','warn');return;}
     const now=new Date(),asset=DB.assetFiles.find(file=>file.id===assetEl?.dataset.id)||{},id=this.nextCreativeId(),copy=JSON.parse(JSON.stringify(source));
-    ['pendingVersion','changeStatus','rejectReason','reason','rejectionReason','auditStatus','auditOpinion','reviewer','reviewedAt','auditTaskId','archivedAt','opsDelivery','dspLinked','dspCreativeId','deliverySnapshot'].forEach(key=>delete copy[key]);
+    ['pendingVersion','changeStatus','rejectReason','reason','rejectionReason','auditStatus','auditOpinion','reviewer','reviewedAt','auditTaskId','archivedAt','opsDelivery','dspLinked','dspCreativeId','deliverySnapshot','deliveryStats24h'].forEach(key=>delete copy[key]);
     Object.assign(copy,{id,name,...this.creativeTextFields(),landing,assetId:this.isTextCreative()?null:asset.id,kind:this.isTextCreative()?'text':asset.type||source.kind,size:this.isTextCreative()?'文字':asset.dim||source.size,status:'review',version:1,reviewRound:1,imps:0,clicks:0,ctr:0,spend:0,created:now.toISOString().slice(0,10),updated:now.toISOString().slice(0,10),submittedAt:now.toLocaleString('sv-SE',{hour12:false}).slice(0,16),copiedFrom:source.id});
     DB.creatives.unshift(copy);DB.auditLogs=DB.auditLogs||[];DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:now.toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'复制广告创意并提交审核',target:`${source.id} → ${id}`,result:'成功'});
     this.finishUnifiedEdit(`已创建副本「${name}」，等待审核`);
@@ -1761,7 +2191,13 @@ const CampaignApp = {
   isTextCreative(){return (this.ufVal('ufFormat')||DB.adGroups.find(g=>g.id===this.curGroup)?.format)==='text';},
   creativeTextFields(){
     const text=this.isTextCreative();
-    return {headline:text?this.ufVal('ufHeadline'):'',description:text?this.ufVal('ufDescription'):'',cta:text?this.ufVal('ufCta'):''};
+    return {
+      headline:text?this.ufVal('ufHeadline'):'',
+      description:text?this.ufVal('ufDescription'):'',
+      cta:text?this.ufVal('ufCta'):'',
+      landingBase:document.getElementById('ufLanding')?.value.trim()||'',
+      landingMacro:document.getElementById('ufLandingMacro')?.checked===true
+    };
   },
   syncCreativeFormatFields(){
     const text=this.isTextCreative();
@@ -1798,12 +2234,54 @@ const CampaignApp = {
     if(hasScheme&&!hostWithPort)return url;
     return 'https://'+url;
   },
+  creativeLandingField(){
+    const help='勾选后，访问链接会自动附加 postbackToken=$!{tid}。投放时 DSP 将 $!{tid} 替换为本次广告点击编号，目标页或追踪平台保存该编号，转化后原样回传，用于关联广告点击与转化。';
+    return `<div class="field creative-landing-field">
+      <div class="creative-landing-heading">
+        <label for="ufLanding">目标链接<span class="req">*</span></label>
+        ${window.ConversionTracking?`<div class="creative-landing-macro">
+          <label for="ufLandingMacro"><input type="checkbox" id="ufLandingMacro" onchange="CampaignApp.syncLandingMacro()">带入宏参</label>
+          <span class="field-tip" tabindex="0" aria-label="${this.sourceEsc(help)}" data-tip="${this.sourceEsc(help)}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>')}</span>
+        </div>`:''}
+      </div>
+      <input class="input mono" id="ufLanding" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
+        oninput="CampaignApp.syncLandingMacro()" onblur="CampaignApp.completeLandingUrl(this)" maxlength="500" placeholder="https://example.com/landing">
+      <div class="hint creative-landing-effective" id="ufLandingEffective" hidden>访问链接<span id="ufLandingEffectiveUrl" class="mono"></span></div>
+    </div>`;
+  },
+  landingWithMacro(value,enabled){
+    if(!enabled||!value)return value;
+    const fragmentAt=value.indexOf('#');
+    const address=fragmentAt<0?value:value.slice(0,fragmentAt);
+    const fragment=fragmentAt<0?'':value.slice(fragmentAt);
+    const queryAt=address.indexOf('?');
+    const path=queryAt<0?address:address.slice(0,queryAt);
+    const parts=queryAt<0?[]:address.slice(queryAt+1).split('&');
+    const params=parts.filter(part=>part&&!new URLSearchParams(part).has('postbackToken'));
+    params.push('postbackToken=$!{tid}');
+    return path+'?'+params.join('&')+fragment;
+  },
+  syncLandingMacro(){
+    const input=document.getElementById('ufLanding');
+    const hint=document.getElementById('ufLandingEffective');
+    if(!input||!hint)return;
+    const enabled=document.getElementById('ufLandingMacro')?.checked===true;
+    hint.hidden=!enabled||!input.value.trim();
+    document.getElementById('ufLandingEffectiveUrl').textContent=this.landingWithMacro(this.normalizeLandingUrl(input.value),enabled);
+  },
   completeLandingUrl(input){
     const value=this.normalizeLandingUrl(input.value);
     if(value!==input.value){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}
     return value;
   },
-  ufVal(id){const input=document.getElementById(id);if(id==='ufLanding'&&input)this.completeLandingUrl(input);return input?.value?.trim()||''; },
+  ufVal(id){
+    const input=document.getElementById(id);
+    if(id==='ufLanding'&&input){
+      this.completeLandingUrl(input);
+      return this.landingWithMacro(input.value.trim(),document.getElementById('ufLandingMacro')?.checked===true);
+    }
+    return input?.value?.trim()||'';
+  },
   unlockUf(target, tocIndex, status){
     const section=document.getElementById(target); section.classList.remove('stage-hidden'); section.classList.add('stage-reveal');
     const btn=document.querySelector(`#unifiedToc button[data-target="${target}"]`); btn.disabled=false; btn.classList.remove('locked'); btn.onclick=()=>this.jumpUnified(target); btn.querySelector('span').textContent=String(tocIndex).padStart(2,'0');
@@ -1822,7 +2300,7 @@ const CampaignApp = {
       const budget=(cp.totalBudget||cp.budget)?fmtMoney(cp.totalBudget||cp.budget):'—',daily=cp.dailyCap?fmtMoney(cp.dailyCap):'—';
       return `<div class="delivery-readonly-section"><h3>基础设置</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('广告计划名称',cp.name,true)}${this.deliveryReadonlyField('广告计划 ID',cp.id)}${this.deliveryReadonlyField('周期类型',cp.duration==='ongoing'?'长期投放':'固定周期')}${this.deliveryReadonlyField('开始日期',cp.start)}${this.deliveryReadonlyField('结束日期',cp.duration==='ongoing'?'—':cp.end)}</dl></div><div class="delivery-readonly-section"><h3>预算设置</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('活动总预算（USD）',budget)}${this.deliveryReadonlyField('每日上限',daily)}</dl></div>`;
     }
-    return `<div class="delivery-readonly-section"><h3>基础设置</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('广告组名称',group.name,true)}${this.deliveryReadonlyField('广告组 ID',group.id)}${this.deliveryReadonlyField('投放周期',`${group.start||cp.start||'—'} 至 ${group.end||cp.end||'长期投放'}`,true)}</dl></div><div class="delivery-readonly-section"><h3>预算与出价</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('广告组预算',group.budget?fmtMoney(group.budget):'—')}${this.deliveryReadonlyField('竞价方式',group.bidType||'CPM')}${this.deliveryReadonlyField('手动出价',group.bid?fmtMoney(group.bid):'—')}</dl></div><div class="delivery-readonly-section"><h3>定向与投放范围</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('地区',group.geo||'不限')}${this.deliveryReadonlyField('设备',group.device||'不限')}${this.deliveryReadonlyField('广告形式',FMT[group.format]?.name||'—')}${this.deliveryReadonlyField('投放范围',group.inventory||'全部兼容库存')}</dl></div>`;
+    return `<div class="delivery-readonly-section"><h3>基础设置</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('广告组名称',group.name,true)}${this.deliveryReadonlyField('广告组 ID',group.id)}${window.ConversionTracking?this.deliveryReadonlyField('投放目标',HostApp.accountEsc(this.groupGoalLabel(group.deliveryGoal))):''}${this.deliveryReadonlyField('投放周期',`${group.start||cp.start||'—'} 至 ${group.end||cp.end||'长期投放'}`,true)}</dl></div><div class="delivery-readonly-section"><h3>预算与出价</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('广告组预算',group.budget?fmtMoney(group.budget):'—')}${this.deliveryReadonlyField('竞价方式',group.bidType||'CPM')}${this.deliveryReadonlyField('手动出价',group.bid?fmtMoney(group.bid):'—')}</dl></div><div class="delivery-readonly-section"><h3>定向与投放范围</h3><dl class="delivery-readonly-grid">${this.deliveryReadonlyField('地区',this.sourceEsc(this.storedGroupRegions(group).join('、')||group.geo||'不限'))}${this.deliveryReadonlyField('设备',group.device||'不限')}${this.deliveryReadonlyField('网络',group.network||'不限')}${this.deliveryReadonlyField('广告形式',FMT[group.format]?.name||'—')}${this.deliveryReadonlyField('投放范围',group.inventory||'全部兼容库存')}</dl></div>`;
     
   },
   lockUfContextLevel(target,summary){
@@ -1844,25 +2322,30 @@ const CampaignApp = {
   },
   saveUfCampaign(){
     if(this.editFlow)return;
-    const cp=this.readUfCampaign();if(!cp)return;
+    const cp=this.readUfCampaign(),selectLists=!!document.getElementById('ufCampaignTrafficLists');if(!cp||selectLists&&!this.validateTrafficListValues([cp.trafficListIds]))return;
     const previous=this.ufWorking||{},existing=DB.campaigns.find(c=>c.id===previous.existingCampaignId);
     if(existing&&!this.validateUfCampaignChildren(existing.id,cp))return;
     if(!previous.campaign){
       this.setUfValue('ufGroupStart',cp.start);this.setUfValue('ufGroupEnd',cp.end);this.setUfValue('ufGroupBudget',cp.budget);
     }
-    this.ufWorking={...previous,campaign:cp};
-    if(existing){Object.assign(existing,cp);DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:new Date().toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'编辑广告计划',target:existing.id,result:'成功'});this.save();}
+    if(existing){
+      const snapshot={...existing};Object.assign(existing,cp);
+      if(selectLists&&!this.persistTrafficListScopes([{scope:'campaign',id:existing.id,ids:cp.trafficListIds,itemsByList:cp.trafficListItems}])){this.restoreDeliveryObject(existing,snapshot);return;}
+      DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:new Date().toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'编辑广告计划',target:existing.id,result:'成功'});this.save();
+    }
+    this.ufWorking={...previous,campaign:cp,trafficListOwnerId:this.trafficListOwnerId};
     this.refreshUfCampaignSummary(cp);
     this.completeUfLevel('uf-campaign',`${cp.name} · ${cp.period}`);
     const button=document.querySelector('#uf-campaign .level-actions .btn-primary');
     if(button)button.textContent=existing?'保存广告计划修改':'确认广告计划修改';
     this.unlockUf('uf-group',2);this.jumpUnified('uf-group');
+    window.TrafficListScopes?.refreshFields?.();
     this.toast(existing?'广告计划修改已保存，广告组未保存内容已保留':'广告计划设置已确认，广告组未保存内容已保留');
   },
   saveUfGroup(){
     if(this.editFlow)return;
     const cp=this.ufWorking?.campaign;if(!cp){this.toast('请先确认广告计划','warn');return;}
-    const group=this.readUfGroup(null,cp);if(!group)return;
+    const group=this.readUfGroup(null,cp);if(!group||document.getElementById('ufGroupTrafficLists')&&!this.validateTrafficListValues([group.trafficListIds]))return;
     this.ufWorking.group=group;
     this.completeUfLevel('uf-group',`${group.name} · ${group.bidType} ${fmtMoney(group.bid)} · ${fmtMoney(group.budget)}`);
     const button=document.querySelector('#uf-group .level-actions .btn-primary');if(button)button.textContent='确认广告组修改';
@@ -1877,25 +2360,26 @@ const CampaignApp = {
     if(!this.ufWorking?.group||this.editFlow)return;
     const campaign=this.readUfCampaign();if(!campaign){this.jumpUnified('uf-campaign');return;}
     const existing=DB.campaigns.find(c=>c.id===this.ufWorking.existingCampaignId);
-    if(existing&&Object.keys(campaign).some(key=>campaign[key]!==this.ufWorking.campaign[key])){
+    if(existing&&Object.keys(campaign).some(key=>key==='trafficListIds'?JSON.stringify(campaign[key]||[])!==JSON.stringify(this.ufWorking.campaign[key]||[]):campaign[key]!==this.ufWorking.campaign[key])){
       this.toast('请先保存广告计划修改，再提交广告创意','warn');this.jumpUnified('uf-campaign');return;
     }
-    if(!this.readUfGroup(null,existing||campaign)){this.jumpUnified('uf-group');return;}
+    const groupData=this.readUfGroup(null,existing||campaign);
+    if(!groupData){this.jumpUnified('uf-group');return;}
     if(!/^https?:\/\/[^\s/]+/i.test(this.ufVal('ufLanding'))){this.toast('目标链接需为有效的 http:// 或 https:// 地址','warn');this.jumpUnified('uf-creative');return;}
     if(!this.isTextCreative()&&!document.querySelector('#ufAssets .picked')){this.toast('请选择主素材','warn');this.jumpUnified('uf-creative');return;}
     const val=id=>document.getElementById(id)?.value?.trim()||'', duration=(document.querySelector('#ufDuration .sel')||{}).dataset?.value||'fixed';
-    const required=[['ufPlanName','计划名称'],['ufPlanStart','开始日期'],['ufGroupName','广告组名称'],['ufGroupBudget','广告组预算'],['ufBid','手动出价'],['ufCreativeName','广告创意名称'],['ufLanding','目标链接']]; if(duration==='fixed')required.push(['ufPlanEnd','结束日期'],['ufTotal','活动总预算']); else required.push(['ufDaily','每日预算']);
+    const required=[['ufPlanName','计划名称'],['ufPlanStart','开始日期'],['ufGroupName','广告组名称'],['ufGroupBudget','广告组预算'],['ufCreativeName','广告创意名称'],['ufLanding','目标链接']]; if(duration==='fixed')required.push(['ufPlanEnd','结束日期'],['ufTotal','活动总预算']); else required.push(['ufDaily','每日预算']);
     const missing=required.filter(x=>!val(x[0])); if(missing.length){ this.toast(`请填写：${missing.map(x=>x[1]).join('、')}`,'warn'); this.jumpUnified(missing[0][0].startsWith('ufPlan')||missing[0][0]==='ufTotal'||missing[0][0]==='ufDaily'?'uf-campaign':missing[0][0].startsWith('ufGroup')||missing[0][0]==='ufBid'?'uf-group':'uf-creative'); return; }
     const total=Number(val('ufTotal')||0),daily=Number(val('ufDaily')||0),groupBudget=Number(val('ufGroupBudget')||0); if(duration==='fixed'&&groupBudget>total){this.toast('广告组分配预算不能超过 Campaign 总预算','warn');this.jumpUnified('uf-group');return;} if(duration==='ongoing'&&groupBudget>daily){this.toast('广告组每日预算不能超过 Campaign 每日预算','warn');this.jumpUnified('uf-group');return;}
     const existingCampaignId=this.ufWorking?.existingCampaignId||null;
     const cid=existingCampaignId||'C-'+(50330+DB.campaigns.length),gid='G-'+(8020+(DB.adGroups||[]).length),crid='CR-'+(9040+DB.creatives.length),format=val('ufFormat'),assetEl=this.selectedCreativeAsset(),file=DB.assetFiles.find(f=>f.id===assetEl?.dataset.id)||{};
-    const cp={id:cid,name:val('ufPlanName'),alias:val('ufPlanName'),mode:'rtb',objective:'traffic',duration,start:val('ufPlanStart'),end:duration==='fixed'?val('ufPlanEnd'):'',period:duration==='fixed'?`${val('ufPlanStart')} 至 ${val('ufPlanEnd')}`:'长期投放',placement:val('ufInventory'),fmt:format,model:val('ufBidType'),bid:Number(val('ufBid')),status:'active',spend:0,imps:0,clicks:0,conv:0,geo:['🌍 全球'],inv:['app'],budget:duration==='fixed'?total:daily,totalBudget:total,dailyBudget:daily,dailyCap:Number(val('ufDailyCap')||0)};
-    const group={id:gid,camp:cid,name:val('ufGroupName'),start:val('ufGroupStart'),end:val('ufGroupEnd'),pace:(document.querySelector('#ufPace .sel')||{}).dataset?.value||'even',budget:groupBudget,dailyCap:Number(val('ufGroupCap')||0),bidType:val('ufBidType'),bid:Number(val('ufBid')),geo:val('ufGeo'),device:val('ufDevice'),format,inventory:val('ufInventory'),status:'active'};
-    const cr={id:crid,name:val('ufCreativeName'),group:group.name,groupId:gid,assetId:this.isTextCreative()?null:file.id,fmt:format,kind:this.isTextCreative()?'text':file.type||'image',size:this.isTextCreative()?'文字':file.dim||'—',camp:cid,...this.creativeTextFields(),landing:val('ufLanding'),imps:0,clicks:0,ctr:0,status:'review',version:1,created:new Date().toISOString().slice(0,10)};
+    const cp={id:cid,name:val('ufPlanName'),alias:val('ufPlanName'),mode:'rtb',objective:'traffic',duration,start:val('ufPlanStart'),end:duration==='fixed'?val('ufPlanEnd'):'',period:duration==='fixed'?`${val('ufPlanStart')} 至 ${val('ufPlanEnd')}`:'长期投放',placement:val('ufInventory'),fmt:format,model:groupData.bidType,bid:groupData.bid,status:'active',spend:0,imps:0,clicks:0,conv:0,geo:['🌍 全球'],inv:['app'],budget:duration==='fixed'?total:daily,totalBudget:total,dailyBudget:daily,dailyCap:Number(val('ufDailyCap')||0),trafficListIds:campaign.trafficListIds||[],trafficListItems:campaign.trafficListItems};
+    const group={id:gid,camp:cid,...groupData,status:'active'};
+    const cr={id:crid,name:val('ufCreativeName'),group:group.name,groupId:gid,assetId:this.isTextCreative()?null:file.id,fmt:format,kind:this.isTextCreative()?'text':file.type||'image',size:this.isTextCreative()?'文字':file.dim||'—',camp:cid,...this.creativeTextFields(),landing:this.ufVal('ufLanding'),imps:0,clicks:0,ctr:0,status:'review',version:1,created:new Date().toISOString().slice(0,10)};
     this.openCreativeSourceStep({origin:'unified',cp,group,cr,existingCampaignId,existingGroupId:null});
   },
   openCreativeSourceStep(draft){
-    this.pendingSourceSubmission=draft;
+    this.pendingSourceSubmission={...draft,trafficListOwnerId:this.trafficListOwnerId};
     this.sourceEndpointSelection=this.sourceEndpointSelection||{};
     this.go('adsources');
   },
@@ -1964,12 +2448,12 @@ const CampaignApp = {
     const draft=this.pendingSourceSubmission;if(!draft)return;
     this.pendingSourceSubmission=null;this.curCamp=draft.cp.id;this.curGroup=draft.group.id;
     if(draft.origin==='edit'){
-      this.go('newplan');this.fillUfCreative(draft.cr);this.updateUfFormat();this.setUfActiveStep('uf-creative');this.focusUnifiedLevel('uf-creative');return;
+      this.go('newplan');this.trafficListOwnerId=draft.trafficListOwnerId;this.fillUfCreative(draft.cr);this.updateUfFormat();this.setUfActiveStep('uf-creative');this.focusUnifiedLevel('uf-creative');return;
     }
     if(draft.origin==='standalone'){
-      this.go('newad');this.fillUfCreative(draft.cr);this.updateUfFormat();this.jumpUnified('uf-creative');return;
+      this.go('newad');this.trafficListOwnerId=draft.trafficListOwnerId;this.fillUfCreative(draft.cr);this.updateUfFormat();this.jumpUnified('uf-creative');return;
     }
-    this.go('newplan');
+    this.go('newplan');this.trafficListOwnerId=draft.trafficListOwnerId;
     this.fillUfCampaign(draft.cp);this.ufWorking={campaign:{...draft.cp},group:{...draft.group},existingCampaignId:draft.existingCampaignId||null};this.completeUfLevel('uf-campaign',`${draft.cp.name} · ${draft.cp.period}`);this.unlockUf('uf-group',2);this.fillUfGroup(draft.group);this.completeUfLevel('uf-group',`${draft.group.name} · ${draft.group.bidType} ${fmtMoney(draft.group.bid)}`);this.unlockUf('uf-creative',3);this.fillUfCreative(draft.cr);this.updateUfFormat();this.ufInitialDirty=true;this.jumpUnified('uf-creative');
   },
   submitUnifiedWithSources(){
@@ -1985,9 +2469,26 @@ const CampaignApp = {
       const message=draft.initialRejected?'创意与广告源已重新提交审核':'新版本与广告源已提交审核，当前已通过内容保持不变';
       this.finishUnifiedEdit(message);return;
     }
+    const goal=draft.group.deliveryGoal;
+    if(!draft.existingGroupId&&window.ConversionTracking&&groupGoalType(goal)==='conversion'&&
+       !window.ConversionTracking.listEvents().some(event=>event.enabled&&event.code===goal.eventCode)){
+      this.toast('转化目标已停用或不可用，请返回广告组重新选择。','warn');
+      return;
+    }
+    const associationChanges=[];
+    if(this.canSelectTrafficLists()){
+      if(!draft.existingCampaignId)associationChanges.push({scope:'campaign',id:draft.cp.id,ids:draft.cp.trafficListIds||[],itemsByList:draft.cp.trafficListItems});
+      if(!draft.existingGroupId)associationChanges.push({scope:'group',id:draft.group.id,ids:draft.group.trafficListIds||[],itemsByList:draft.group.trafficListItems});
+    }
+    if(associationChanges.length&&!this.validateTrafficListValues(associationChanges.map(change=>change.ids),draft.trafficListOwnerId))return;
     const cr={...draft.cr,status:'review',trafficSources:policy,submittedAt:new Date().toISOString()};
     if(!draft.existingCampaignId)DB.campaigns.unshift(draft.cp);
     DB.adGroups=DB.adGroups||[];if(!draft.existingGroupId)DB.adGroups.unshift(draft.group);
+    if(associationChanges.length&&!this.persistTrafficListScopes(associationChanges,draft.trafficListOwnerId)){
+      if(!draft.existingCampaignId)DB.campaigns=DB.campaigns.filter(item=>item!==draft.cp);
+      if(!draft.existingGroupId)DB.adGroups=DB.adGroups.filter(item=>item!==draft.group);
+      return;
+    }
     DB.creatives.unshift(cr);DB.auditLogs=DB.auditLogs||[];DB.auditLogs.unshift({id:'LOG-'+Date.now(),time:new Date().toLocaleString('zh-CN',{hour12:false}),actor:'演示用户',action:'创建广告创意并提交审核',target:cr.id,result:'成功'});
     const origin=draft.origin,group=draft.group,cp=draft.cp;this.pendingSourceSubmission=null;this.sourceEndpointSelection=null;this.ufWorking=null;this.ufInitialDirty=false;this.resumeCampId=null;this.save();
     if(origin==='standalone')this.openGroupDetail(group.id,group.name);else{this.curCamp=cp.id;this.openPlan(cp.id);}
@@ -2004,7 +2505,12 @@ const CampaignApp = {
     if((duration==='fixed'&&!total)||(duration==='ongoing'&&!daily)){ this.toast('请填写对应的预算','warn'); return; }
     const id = 'C-'+(50330+DB.campaigns.length);
     const objective=(document.querySelector('#planObjective .sel')||{}).dataset?.value||'awareness';
-    DB.campaigns.unshift({id,name,alias:name,mode:'rtb',objective,duration,start,end,period:duration==='fixed'?`${start} 至 ${end}`:'长期投放',placement:'待配置广告组',fmt:'feed',model:'CPM',bid:0,status:'draft',spend:0,imps:0,clicks:0,conv:0,geo:['🌍 全球'],inv:['app'],budget:duration==='fixed'?total:daily,totalBudget:total,dailyBudget:daily,dailyCap});
+    const trafficListIds=this.readTrafficListField('planTrafficLists','campaign',null);
+    const selectLists=!!document.getElementById('planTrafficLists');
+    if(selectLists&&!this.validateTrafficListValues([trafficListIds]))return;
+    const campaign={id,name,alias:name,mode:'rtb',objective,duration,start,end,period:duration==='fixed'?`${start} 至 ${end}`:'长期投放',placement:'待配置广告组',fmt:'feed',model:'CPM',bid:0,status:'draft',spend:0,imps:0,clicks:0,conv:0,geo:['🌍 全球'],inv:['app'],budget:duration==='fixed'?total:daily,totalBudget:total,dailyBudget:daily,dailyCap,trafficListIds,trafficListItems:this.readTrafficListItems('planTrafficLists','campaign',null)};
+    DB.campaigns.unshift(campaign);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'campaign',id,ids:trafficListIds,itemsByList:campaign.trafficListItems}])){DB.campaigns=DB.campaigns.filter(item=>item!==campaign);return;}
     this.save(); this.curCamp=id; this.go('newgroup');
     this.toast('广告计划已保存，继续设置广告组');
   },
@@ -2034,26 +2540,43 @@ const CampaignApp = {
       <div class="card" style="margin-bottom:16px"><div class="card-pad"><div class="form-section-title">手动预算分配与出价</div>
         <div class="notice">Campaign 可用边界：${ongoing?`每日预算 ${fmtMoney(cp.dailyBudget||cp.budget||0)}`:`总预算 ${fmtMoney(cp.totalBudget||cp.budget||0)}`}</div>
         <div class="input-row" style="margin-top:14px"><div class="field"><label>${ongoing?'广告组每日预算':'广告组分配预算'}（USD）<span class="req">*</span></label><input class="input" id="groupBudget" value="${ongoing?(cp.dailyBudget||150):(cp.totalBudget||5000)}"></div><div class="field"><label>每日上限（选填）</label><input class="input" id="groupDailyCap" placeholder="固定周期可设置"></div></div>
-        <div class="input-row"><div class="field"><label>竞价方式</label><select class="select" id="groupBidType"><option value="CPM">按曝光竞价（CPM）</option><option value="CPC">按点击竞价（CPC）</option></select></div><div class="field"><label>手动出价（USD）<span class="req">*</span></label><input class="input" id="groupBid" value="2.40"></div></div>
+        ${this.groupGoalField('groupGoal')}
+        ${this.groupBidFields('group','groupGoal')}
       </div></div>
       <div class="card" style="margin-bottom:16px"><div class="card-pad"><div class="form-section-title">定向、广告形式与库存</div>
-        <div class="input-row"><div class="field"><label>地域</label><select class="select" id="groupGeo"><option>不限</option><option>指定地区</option></select></div><div class="field"><label>设备</label><select class="select" id="groupDevice"><option>不限</option><option>Android</option><option>iOS</option><option>PC</option></select></div></div>
-        <div class="field"><label>广告形式<span class="req">*</span></label><select class="select" id="groupFormat" onchange="CampaignApp.updateInventoryHint()"><option value="splashimg">开屏</option><option value="feed" selected>信息流</option><option value="bbanner">横幅</option><option value="rect">矩形</option><option value="micon">图标</option><option value="text">文字</option></select></div>
-        <div class="field" style="margin-bottom:0"><label>投放范围</label><select class="select" id="groupInventory"><option>全部兼容库存</option><option>指定 App</option><option>指定广告位</option></select><div class="hint" id="inventoryHint">仅展示与“信息流”兼容的 App 和广告位；该选择会约束第三层素材规格。</div></div>
-        <!-- RTA_STANDALONE_GROUP_SLOT --><div class="notice info" style="margin-top:14px">频控由平台后台统一控制，客户前台不开放具体阈值。</div>
+        <div class="input-row group-targeting-row">${this.groupRegionField('groupGeo')}<div class="field"><label>设备</label><select class="select" id="groupDevice"><option>不限</option><option>Android</option><option>iOS</option><option>HarmonyOS</option><option>PC</option></select></div><div class="field"><label for="groupNetwork">网络</label><select class="select" id="groupNetwork"><option>不限</option><option>4G</option><option>5G</option><option>WiFi</option></select></div>
+          <div class="field"><label for="groupFormat">广告形式<span class="req">*</span></label><select class="select" id="groupFormat" onchange="CampaignApp.updateInventoryHint()"><option value="splashimg">开屏</option><option value="feed" selected>信息流</option><option value="bbanner">横幅</option><option value="rect">矩形</option><option value="micon">图标</option><option value="text">文字</option></select></div>
+        </div>
+        <div class="field" style="margin-bottom:0"><label for="groupInventory">投放范围</label><select class="select" id="groupInventory"><option>全部兼容库存</option><option>指定 App</option><option>指定广告位</option></select><div class="hint" id="inventoryHint">仅展示与“信息流”兼容的 App 和广告位；该选择会约束第三层素材规格。</div></div>
+        <div class="notice info" style="margin-top:14px">频控由平台后台统一控制，客户前台不开放具体阈值。</div>
       </div></div>
+      ${this.canSelectTrafficLists()?window.TrafficListScopes?.fieldHTML('groupTrafficLists')||'':''}
       <div class="flex" style="gap:10px"><button class="btn btn-primary" onclick="CampaignApp.submitGroup()">保存并添加广告创意 →</button><button class="btn btn-ghost" onclick="CampaignApp.go('campdetail')">稍后继续</button></div>
     </div></div>`;
   },
   pickRadio(el){ el.parentNode.querySelectorAll('.radio-pill').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); },
+  after_newgroup(){
+    const api=window.TrafficListScopes;if(!api||!document.getElementById('groupTrafficLists'))return;
+    this.trafficListOwnerId=api.ownerId();
+    api.mountField('groupTrafficLists',{scope:'group',parentId:this.curCamp,value:[]});
+  },
   updateInventoryHint(){ const s=document.getElementById('groupFormat'); const h=document.getElementById('inventoryHint'); if(s&&h) h.textContent=`仅展示与“${s.options[s.selectedIndex].text}”兼容的 App 和广告位；该选择会约束第三层素材规格。`; },
   submitGroup(){
     const cp=DB.campaigns.find(c=>c.id===this.curCamp); if(!cp)return;
-    const name=document.getElementById('groupName').value.trim(), budget=Number(document.getElementById('groupBudget').value), bid=Number(document.getElementById('groupBid').value);
-    if(!name||!budget||!bid){ this.toast('请填写广告组名称、预算和出价','warn'); return; }
+    const name=document.getElementById('groupName').value.trim(), budget=Number(document.getElementById('groupBudget').value);
+    if(!name||!Number.isFinite(budget)||budget<=0){ this.toast('请填写有效的广告组名称和预算','warn'); return; }
+    const deliveryGoal=this.readGroupGoal('groupGoal');
+    if(deliveryGoal===false)return;
+    const bid=this.readGroupBid('group',deliveryGoal);
+    if(!bid)return;
+    const trafficListIds=this.readTrafficListField('groupTrafficLists','group',null);
+    const selectLists=!!document.getElementById('groupTrafficLists');
+    if(selectLists&&!this.validateTrafficListValues([trafficListIds]))return;
     const id='G-'+(8020+(DB.adGroups||[]).length);
-    const group={id,camp:cp.id,name,start:document.getElementById('groupStart').value,end:document.getElementById('groupEnd').value,pace:(document.querySelector('#groupPace .sel')||{}).dataset?.value||'even',budget,dailyCap:Number(document.getElementById('groupDailyCap').value||0),bidType:document.getElementById('groupBidType').value,bid,geo:document.getElementById('groupGeo').value,device:document.getElementById('groupDevice').value,format:document.getElementById('groupFormat').value,inventory:document.getElementById('groupInventory').value,status:'draft'};
-    DB.adGroups=DB.adGroups||[]; DB.adGroups.unshift(group); this.curGroup=id; cp.placement=group.inventory; cp.fmt=group.format; cp.model=group.bidType; cp.bid=group.bid; this.save(); this.go('newad'); this.toast('广告组已保存，继续添加广告创意');
+    const group={id,camp:cp.id,name,deliveryGoal,start:document.getElementById('groupStart').value,end:document.getElementById('groupEnd').value,pace:(document.querySelector('#groupPace .sel')||{}).dataset?.value||'even',budget,dailyCap:Number(document.getElementById('groupDailyCap').value||0),...bid,...this.groupRegionTargeting('groupGeo'),device:document.getElementById('groupDevice').value,network:document.getElementById('groupNetwork').value,format:document.getElementById('groupFormat').value,inventory:document.getElementById('groupInventory').value,status:'draft',trafficListIds,trafficListItems:this.readTrafficListItems('groupTrafficLists','group',null)};
+    DB.adGroups=DB.adGroups||[];DB.adGroups.unshift(group);
+    if(selectLists&&!this.persistTrafficListScopes([{scope:'group',id,ids:trafficListIds,itemsByList:group.trafficListItems}])){DB.adGroups=DB.adGroups.filter(item=>item!==group);return;}
+    this.curGroup=id;cp.placement=group.inventory;cp.fmt=group.format;cp.model=group.bidType;cp.bid=group.bid;this.save();this.go('newad');this.toast('广告组已保存，继续添加广告创意');
   },
 
   /* ============ 新建广告创意：第三层 ============ */
@@ -2165,7 +2688,7 @@ const CampaignApp = {
     const reviewNav=document.querySelector('#unifiedToc [data-target="uf-review"]');
     if(reviewNav){const rule=reviewNav.previousElementSibling;if(rule?.classList.contains('toc-rule'))rule.remove();reviewNav.remove();}
     document.getElementById('uf-review')?.remove();
-    this.ufWorking={campaign:{...cp},group:{...group},existingCampaignId:cp.id,existingGroupId:group.id};
+    this.ufWorking={campaign:{...cp,trafficListIds:this.trafficListValues('campaign',cp),trafficListItems:this.trafficListItemValues('campaign',cp)},group:{...group,trafficListIds:this.trafficListValues('group',group),trafficListItems:this.trafficListItemValues('group',group)},existingCampaignId:cp.id,existingGroupId:group.id};
     this.fillUfGroup(group);
     this.lockUfContextLevel('uf-campaign',`${cp.name} · ${cp.id}`);
     this.lockUfContextLevel('uf-group',`${group.name} · ${group.id}`);
@@ -2275,7 +2798,7 @@ const CampaignApp = {
           </details>
         </div>
         <div class="input-row">
-          <div class="field" style="margin-bottom:0"><label>操作系统</label><select class="select" id="adOS">${['全部','Android','iOS','Windows'].map(v=>option(v,edit?.os||'全部')).join('')}</select></div>
+          <div class="field" style="margin-bottom:0"><label>操作系统</label><select class="select" id="adOS">${['全部','Android','iOS','HarmonyOS','Windows'].map(v=>option(v,edit?.os||'全部')).join('')}</select></div>
           <div class="field" style="margin-bottom:0"><label>设备类型</label><select class="select" id="adDevice">${['全部','手机','平板','桌面'].map(v=>option(v,edit?.device||'全部')).join('')}</select></div>
         </div>
         <div class="field" style="margin-bottom:0"><label>目标人群</label>
@@ -2648,7 +3171,7 @@ const CampaignApp = {
   wizTarget(){
     const geos=['美国 US','英国 GB','德国 DE','法国 FR','印度 IN','印尼 ID','巴西 BR','日本 JP'];
     const devs=['移动','桌面','平板'];
-    const oss=['Android','iOS','Windows','macOS'];
+    const oss=['Android','iOS','HarmonyOS','Windows','macOS'];
     const tag=(key,val)=>`<button class="choice ${this.wiz[key].includes(val)?'sel':''}" style="padding:9px 13px;display:inline-flex;width:auto" onclick="CampaignApp.wizPick('${key}','${val}',this,false)"><span style="font-weight:600;font-size:13px">${val}</span><span class="c-check" style="width:16px;height:16px;margin-left:8px">${svg(I.check)}</span></button>`;
     const hasApp = this.wiz.inv.includes('app');
     return `
@@ -2903,13 +3426,47 @@ const A=CampaignApp,$=id=>document.getElementById(id),esc=s=>String(s??'').repla
 const wrap=(n,f)=>{const old=A[n];A[n]=function(...args){return f.call(this,old.bind(this),...args)}};
 const group=()=>DB.adGroups.find(g=>g.id===A.curGroup), campaign=()=>DB.campaigns.find(c=>c.id===A.curCamp);
 const fields=s=>[...s.querySelectorAll('input,select,textarea')];
-const snapshot=s=>fields(s).map(e=>({id:e.id,value:e.value,checked:e.checked}));
-A.v21Lock=(id,locked)=>{const s=$(id);if(!s)return;s.classList.toggle('v21-readonly',locked);s.querySelectorAll('.paper-block').forEach(b=>b.inert=locked);fields(s).forEach(e=>e.disabled=locked);};
+const snapshot=s=>fields(s).map(e=>({id:e.id,value:e.value,checked:e.checked,otherBidType:e.dataset.otherBidType}));
+document.addEventListener('click',event=>{
+ for(const picker of document.querySelectorAll('.group-region-picker[open]')){
+   if(!picker.contains(event.target))picker.open=false;
+ }
+});
+A.v21Lock=(id,locked)=>{
+ const section=$(id);if(!section)return;
+ if(locked)section.querySelector('.group-region-picker[open]')?.removeAttribute('open');
+ section.classList.toggle('v21-readonly',locked);
+ section.querySelectorAll('.paper-block').forEach(block=>block.inert=locked);
+ fields(section).forEach(field=>field.disabled=locked);
+ if(id==='uf-group')A.syncGroupGoalField('ufGroupGoal');
+ if(id==='uf-creative')A.syncLandingMacro();
+};
 wrap('completeUfLevel',function(old,id,summary){this.v21Editing=null;document.body.classList.remove('v21-editing');document.querySelectorAll('.v21-cancel').forEach(e=>e.remove());old(id,summary);this.v21Lock(id,true);});
 wrap('jumpUnified',function(old,id,...rest){if(this.v21Editing&&this.v21Editing!==id){this.toast('请先确认修改或取消编辑','warn');return;}return old(id,...rest)});
 wrap('setUfActiveStep',function(old,id){if(this.v21Editing&&id!==this.v21Editing)return;old(id)});
-A.editUfLevel=function(id){if(this.v21Editing&&this.v21Editing!==id)return this.toast('请先完成当前编辑','warn');const s=$(id);this.v21Snapshot=snapshot(s);this.v21Radios=[...s.querySelectorAll('.radio-pill')].map(e=>[e,e.classList.contains('sel')]);this.v21Displays=[...s.querySelectorAll('[style]')].map(e=>[e,e.style.cssText]);this.v21Readonly=fields(s).map(e=>[e,e.readOnly]);this.v21Extra=structuredClone(this.v21Selection||{slots:[],regions:[]});this.v21Editing=id;document.body.classList.add('v21-editing');this.v21Lock(id,false);s.classList.remove('completed');s.querySelector('.level-actions')?.insertAdjacentHTML('beforeend','<button class="btn btn-ghost v21-cancel" onclick="CampaignApp.cancelV21Edit()">取消编辑</button>');this.jumpUnified(id);};
-A.cancelV21Edit=function(){const id=this.v21Editing;if(!id)return;for(const x of this.v21Snapshot||[]){if($(x.id)){$(x.id).value=x.value;$(x.id).checked=x.checked;}}for(const [e,on] of this.v21Radios||[])e.classList.toggle('sel',on);for(const [e,style] of this.v21Displays||[])e.style.cssText=style;for(const [e,ro] of this.v21Readonly||[])e.readOnly=ro;this.v21Selection=this.v21Extra;const s=$(id);s.classList.add('completed');this.v21Lock(id,true);this.v21Editing=null;document.body.classList.remove('v21-editing');s.querySelector('.v21-cancel')?.remove();this.v21SyncSelection();this.updateUfFormat();};
+A.editUfLevel=function(id){
+ if(this.v21Editing&&this.v21Editing!==id)return this.toast('请先完成当前编辑','warn');
+ const s=$(id),listKey=id==='uf-campaign'?'ufCampaignTrafficLists':id==='uf-group'?'ufGroupTrafficLists':'';
+ this.v21TrafficListSnapshot=listKey&&$(listKey)?.dataset.tlMounted==='true'&&window.TrafficListScopes?{key:listKey,ids:[...window.TrafficListScopes.readField(listKey)],items:window.TrafficListScopes.readFieldItems(listKey)}:null;
+ this.v21Snapshot=snapshot(s);this.v21Radios=[...s.querySelectorAll('.radio-pill')].map(e=>[e,e.classList.contains('sel')]);this.v21Displays=[...s.querySelectorAll('[style]')].map(e=>[e,e.style.cssText]);this.v21Readonly=fields(s).map(e=>[e,e.readOnly]);this.v21Extra=structuredClone(this.v21Selection||{slots:[],regions:[]});this.v21Editing=id;document.body.classList.add('v21-editing');this.v21Lock(id,false);s.classList.remove('completed');s.querySelector('.level-actions')?.insertAdjacentHTML('beforeend','<button class="btn btn-ghost v21-cancel" onclick="CampaignApp.cancelV21Edit()">取消编辑</button>');this.jumpUnified(id);
+};
+A.cancelV21Edit=function(){
+ const id=this.v21Editing;if(!id)return;
+ for(const x of this.v21Snapshot||[]){
+   const field=$(x.id);if(!field)continue;
+   field.value=x.value;field.checked=x.checked;
+   if(x.id==='ufBidType'){
+     if(x.otherBidType)field.dataset.otherBidType=x.otherBidType;
+     else delete field.dataset.otherBidType;
+   }
+ }
+ for(const [e,on] of this.v21Radios||[])e.classList.toggle('sel',on);for(const [e,style] of this.v21Displays||[])e.style.cssText=style;for(const [e,ro] of this.v21Readonly||[])e.readOnly=ro;
+ const lists=this.v21TrafficListSnapshot;
+ if(lists?.key==='ufCampaignTrafficLists')this.mountUfCampaignTrafficLists(this.ufWorking?.campaign,lists.ids,lists.items);
+ if(lists?.key==='ufGroupTrafficLists')this.mountUfGroupTrafficLists(this.ufWorking?.group,lists.ids,lists.items);
+ this.v21TrafficListSnapshot=null;window.TrafficListScopes?.refreshFields?.();
+ this.v21Selection=this.v21Extra;const s=$(id);s.classList.add('completed');this.v21Lock(id,true);this.v21Editing=null;document.body.classList.remove('v21-editing');s.querySelector('.v21-cancel')?.remove();this.v21SyncSelection();this.updateUfFormat();
+};
 wrap('readUfCampaign',function(old){const c=old();if(c&&c.duration==='fixed'&&this.ufVal('ufDailyCap')&&(c.dailyCap<=0||c.dailyCap>c.budget)){this.toast('每日上限须大于0且不超过总预算','warn');return null;}return c;});
 wrap('saveUfCampaign',function(old){const data=this.readUfCampaign(),g=this.ufWorking?.group;if(!data)return;if(g&&(g.budget>data.budget||(data.dailyCap&&g.dailyCap>data.dailyCap)||g.start<data.start||(data.end&&(!g.end||g.end>data.end))))return this.toast('计划设置与已确认广告组冲突，请取消本次修改并先调整广告组','warn');old();});
 wrap('go',function(old,id){if(['newplan','newad','adsources','assetpicker'].includes(this.cur)&&this.editFlow&&!['newplan','newad','adsources','assetpicker'].includes(id)){this.v21Exit=id;this.modal('<div class="modal-head"><h3>放弃未保存的修改？</h3></div><div class="modal-body">离开后本次修改不会保存。</div><div class="modal-foot"><button class="btn btn-ghost" onclick="CampaignApp.closeModal()">继续编辑</button><button class="btn btn-primary" onclick="CampaignApp.editFlow=null;CampaignApp.ufWorking=null;CampaignApp.ufInitialDirty=false;CampaignApp.closeModal();CampaignApp.go(CampaignApp.v21Exit)">放弃并离开</button></div>');return;}
@@ -2923,26 +3480,79 @@ const archived=id=>{const g=DB.adGroups.find(x=>x.id===id),a=DB.creatives.find(x
 for(const n of ['openCampaignEdit','openGroupEdit','startNewGroup','openNewCreativeForGroup','openCreative','openRtbCreativeEdit','confirmGroupStatus','confirmCreativeStatus','confirmDeleteDeliveryObject'])wrap(n,function(old,...args){const id=n==='confirmDeleteDeliveryObject'?args[1]:args[0];if(archived(id))return this.toast('已归档对象及其下级仅供查看','warn');if(['openCreative','openRtbCreativeEdit'].includes(n)){const a=DB.creatives.find(x=>x.id===id);if(a&&(a.status==='review'||a.pendingVersion?.status==='review'))return this.toast('该创意已有待审核内容，请等待审核结果后再修改','warn');}return old(...args);});
 A.v21Details=function(){const cp=campaign(),g=group();if(cp?.status==='archived'||(this.cur==='groupdetail'&&g?.status==='archived'))document.querySelectorAll('#content button[onclick]').forEach(b=>{if(/Edit|New|startNew|confirm.*Status|confirmDelete/.test(b.getAttribute('onclick'))){b.disabled=true;b.title='已归档，仅供查看';}});
  if(this.cur==='campdetail'&&true&&!$('v21PlanSummary'))document.querySelector('.plan-setting-grid')?.insertAdjacentHTML('beforeend',`<div id="v21PlanSummary"><dt>周期与预算类型</dt><dd>${cp.duration==='ongoing'?'长期投放 · 每日预算':'固定周期 · 活动总预算'}（USD）</dd></div><div><dt>曝光</dt><dd>${fmtNum(cp.imps||0)}</dd></div><div><dt>点击</dt><dd>${fmtNum(cp.clicks||0)}</dd></div><div><dt>CTR</dt><dd>${cp.imps?((cp.clicks||0)/cp.imps*100).toFixed(2)+'%':'—'}</dd></div>`);
- if(this.cur==='groupdetail'&&g&&!$('v21GroupSummary'))document.querySelector('.page-head')?.insertAdjacentHTML('afterend',`<div class="card card-pad" id="v21GroupSummary"><b>定向与投放范围</b><p>广告形式：${esc(FMT[g.format]?.name||'—')} · 投放节奏：${g.pace==='fast'?'加速投放':g.pace==='even'?'均匀投放':'—'}</p><p>地区：${esc(g.geo==='不限'?'不限':(g.regions||[]).join('、')||(g.geo!=='指定地区'?g.geo:'未同步具体地区'))} · 设备：${esc(g.device||'不限')}</p><p>投放范围：${esc(g.inventory||'全部兼容库存')}</p><div>${(g.slots||[]).map(x=>esc(`${x.app} / ${x.name} / ${x.id} / ${x.dim}`)).join('<br>')||'未指定广告位实例'}</div></div>`);
+ if(this.cur==='groupdetail'&&g&&!$('v21GroupSummary'))document.querySelector('.page-head')?.insertAdjacentHTML('afterend',`<div class="card card-pad" id="v21GroupSummary"><b>定向与投放范围</b><p>广告形式：${esc(FMT[g.format]?.name||'—')} · 投放节奏：${g.pace==='fast'?'加速投放':g.pace==='even'?'均匀投放':'—'}</p><p>地区：${esc(g.geo==='不限'?'不限':(g.regions||[]).join('、')||(g.geo!=='指定地区'?g.geo:'未同步具体地区'))} · 设备：${esc(g.device||'不限')} · 网络：${esc(g.network||'不限')}</p><p>投放范围：${esc(g.inventory||'全部兼容库存')}</p><div>${(g.slots||[]).map(x=>esc(`${x.app} / ${x.name} / ${x.id} / ${x.dim}`)).join('<br>')||'未指定广告位实例'}</div></div>`);
 };
-wrap('openCreativePreview',function(old,id){old(id);const a=DB.creatives.find(x=>x.id===id);if(!a)return;const body=document.querySelector('#modalMask .modal-body');body.insertAdjacentHTML('beforeend',`<p class="cell-sub">所属计划ID：${esc(a.camp)} · 广告组ID：${esc(a.groupId||'—')} · 更新时间：${esc(a.updated||a.submittedAt||a.created||'—')}</p>`);const reason=a.rejectReason||a.reason||a.rejectionReason;
- if(a.status==='rejected'||a.pendingVersion?.status==='rejected')body.insertAdjacentHTML('afterbegin',`<div class="notice" style="white-space:pre-wrap"><b>驳回原因</b><p>${esc(reason||a.pendingVersion?.rejectReason||'原因尚未同步，请联系商务确认')}</p></div>`);
+function creativeAuditHint(tone,message,title=''){
+ return `<div class="creative-audit-hint ${esc(tone)}">
+   <span class="creative-audit-hint-icon" aria-hidden="true">${svg(I.report)}</span>
+   <div><b>投放提示</b>${title?`<span class="creative-audit-hint-title"> · ${esc(title)}</span>`:''}<p>${esc(message)}</p></div>
+ </div>`;
+}
+function approvedCreativeDeliveryHint(app,a){
+ if(!window.CreativeDeliveryDiagnostics)return '';
+ const plan=DB.campaigns.find(row=>row.id===a.camp);
+ const group=(DB.adGroups||[]).find(row=>row.camp===a.camp&&(a.groupId?row.id===a.groupId:row.name===a.group));
+ const diagnosis=plan&&group&&app.creativeDiagnostic(a,group,plan);
+ if(diagnosis){
+   const primary=diagnosis.causes[0];
+   return creativeAuditHint(diagnosis.tone,`${primary.evidence}${primary.action}`,primary.title);
+ }
+ const issue=app.creativeDeliveryIssue(a,group,plan);
+ const message=issue.key==='ready'?'当前版本具备投放资格，按启停、排期和预算等投放设置执行。':issue.label+'。';
+ return creativeAuditHint('gray',message);
+}
+function creativeApprovalSummary(a,app){
+ if(location.pathname.endsWith('/ops.html'))return '';
+ const approved=['active','paused','approved'].includes(a.status)||(a.auditStatus==='approved'&&!['draft','review','rejected'].includes(a.status));
+ if(!approved)return '';
+ // 新版本被驳回时，顶层审核字段可能属于新版本，不能用作当前版本的通过意见。
+ const currentAudit=a.auditStatus==='approved'&&a.pendingVersion?.status!=='rejected';
+ const opinion=currentAudit&&String(a.auditOpinion||'').trim()||'审核通过，未填写详细意见。';
+ const metadata=currentAudit?[a.reviewer?'审核人：'+esc(a.reviewer):'',a.reviewedAt?'审核时间：'+esc(a.reviewedAt):''].filter(Boolean):[];
+ return `<section class="notice creative-approval-summary creative-audit-result" aria-label="当前版本审核结果"><div class="creative-audit-result-head"><b>当前版本 V${esc(a.version||1)} · 审核结果</b><span class="badge green">审核通过</span></div><p class="creative-audit-opinion"><span class="cell-sub">审核意见：</span>${esc(opinion)}</p>${metadata.length?`<p class="cell-sub" style="margin:8px 0 0">${metadata.join(' · ')}</p>`:''}${approvedCreativeDeliveryHint(app,a)}</section>`;
+}
+function creativeRejectionSummary(a,reason,isPending=false){
+ const version=isPending?a.pendingVersion.version||'—':a.version||1;
+ const label=isPending?'新版本':'当前版本';
+ const message=isPending&&a.status!=='rejected'
+   ?'新版本无法投放，当前版本仍按原投放设置执行。请修改新版本后重新提交审核。'
+   :`${label}无法投放，请按驳回原因修改并重新提交审核。`;
+ return `<section class="notice creative-rejection-summary creative-audit-result" aria-label="${label}审核结果">
+   <div class="creative-audit-result-head"><b>${label} V${esc(version)} · 审核结果</b><span class="badge red">审核驳回</span></div>
+   <p class="creative-audit-opinion"><span class="cell-sub">驳回原因：</span>${esc(reason||'原因尚未同步，请联系商务确认')}</p>
+   ${creativeAuditHint('red',message)}
+ </section>`;
+}
+wrap('openCreativePreview',function(old,id){old(id);const a=DB.creatives.find(x=>x.id===id);if(!a)return;const body=document.querySelector('#modalMask .modal-body');body.insertAdjacentHTML('beforeend',`<p class="cell-sub">所属计划ID：${esc(a.camp)} · 广告组ID：${esc(a.groupId||'—')} · 更新时间：${esc(a.updated||a.submittedAt||a.created||'—')}</p>`);
+ const pendingRejected=a.pendingVersion?.status==='rejected';
+ const currentRejected=a.status==='rejected';
+ const currentReason=a.rejectReason||a.reason||a.rejectionReason;
+ const pendingReason=pendingRejected&&(a.pendingVersion.rejectReason||a.pendingVersion.reason);
+ const approval=creativeApprovalSummary(a,this);
+ if(window.CreativeDeliveryDiagnostics){
+   const rejection=currentRejected?creativeRejectionSummary(a,currentReason):'';
+   const pending=pendingRejected?creativeRejectionSummary(a,pendingReason||(!currentRejected&&currentReason),true):'';
+   body.insertAdjacentHTML('afterbegin',approval+rejection+pending);
+ }else{
+   if(currentRejected||pendingRejected)body.insertAdjacentHTML('afterbegin',`<div class="notice" style="white-space:pre-wrap"><b>${pendingRejected?'新版本 V'+esc(a.pendingVersion.version||'—')+' · 驳回原因':'驳回原因'}</b><p>${esc(pendingReason||currentReason||'原因尚未同步，请联系商务确认')}</p></div>`);
+   if(approval)body.insertAdjacentHTML('afterbegin',approval);
+ }
  if(a.pendingVersion){const p=a.pendingVersion;body.insertAdjacentHTML('beforeend',`<div class="card card-pad"><h3>${p.status==='rejected'?'修改被驳回':'待审版本'} V${p.version}</h3><p>名称：${esc(p.name)}</p><p>素材：${esc(DB.assetFiles.find(f=>f.id===p.assetId)?.name||'—')}</p>${creativeThumb({...a,assetId:p.assetId})}<p>标题：${esc(p.headline||'—')}</p><p>描述：${esc(p.description||'—')}</p><p>CTA：${esc(p.cta||'—')}</p><p>链接：${esc(p.landing)}</p></div>${this.creativeSourcePreviewHTML(p,'待审版本')}`);}
 });
 // Inventory is an illustrative catalog, not live SSP inventory.
 const sizes=['200×200','1200×628','700×300','720×150','300×250','1080×1920'];
 A.v21Catalog=Array.from({length:48},(_,i)=>({id:'DEMO-SLOT-'+(i+1),name:['首页顶部','视频详情','个人中心','首页推荐'][i%4]+'广告位',app:['示例应用A','示例应用B','示例应用C'][Math.floor(i/4)%3],page:['首页','视频页','个人中心'][i%3],area:['顶部','中部','底部'][i%3],position:['主栏','副栏'][i%2],dim:sizes[Math.floor(i/8)%sizes.length]}));
-A.v21SyncSelection=function(){const s=this.v21Selection||{slots:[],regions:[]};if($('v21Regions'))$('v21Regions').value=s.regions.join('、');if($('v21ScopeSummary'))$('v21ScopeSummary').textContent=s.slots.map(x=>`${x.app} / ${x.name} (${x.dim})`).join('；')||'尚未选择广告位';if($('v21Scope'))$('v21Scope').hidden=!['指定 App','指定广告位'].includes(this.ufVal('ufInventory'));if($('v21RegionField'))$('v21RegionField').hidden=this.ufVal('ufGeo')!=='指定地区';};
+A.v21SyncSelection=function(){const s=this.v21Selection||{slots:[],regions:[]};if(window.DspRegionCatalog)this.setGroupRegions('ufGeo');else if($('v21Regions'))$('v21Regions').value=s.regions.join('、');if($('v21ScopeSummary'))$('v21ScopeSummary').textContent=s.slots.map(x=>`${x.app} / ${x.name} (${x.dim})`).join('；')||'尚未选择广告位';if($('v21Scope'))$('v21Scope').hidden=!['指定 App','指定广告位'].includes(this.ufVal('ufInventory'));if($('v21RegionField'))$('v21RegionField').hidden=this.ufVal('ufGeo')!=='指定地区';};
 A.v21OpenSlots=function(){this.v21SlotDraft=structuredClone(this.v21Selection?.slots||[]);this.v21SlotPage=1;const select=(id,label,key)=>`<select class="select" id="${id}" onchange="CampaignApp.v21SlotPage=1;CampaignApp.v21RenderSlots()"><option value="">${label}</option>${[...new Set(this.v21Catalog.map(s=>s[key]))].map(v=>`<option>${v}</option>`).join('')}</select>`;
  this.modal(`<div class="modal-head"><h3>选择广告位实例</h3><div class="spacer"></div><button class="btn" onclick="CampaignApp.closeModal()">关闭</button></div><div class="modal-body"><div class="notice info">${!$('uf-creative')?.classList.contains('stage-hidden')&&document.querySelector('#ufAssets .picked')?'已选素材：仅可选择相同尺寸的广告位。':'先选择广告位，创意步骤将筛选兼容素材。'} 库存为演示样例。</div><div class="v21-filters">${select('slotApp','请选择应用','app')}${select('slotPage','页面','page')}${select('slotArea','区域','area')}${select('slotPosition','槽位','position')}${select('slotSize','尺寸','dim')}<input class="input" id="slotSearch" placeholder="搜索广告位标识 / 广告位中文名" oninput="CampaignApp.v21SlotPage=1;CampaignApp.v21RenderSlots()"></div><div class="v21-dual"><div><h4 id="slotCount">候选广告位</h4><div id="slotCandidates"></div><div class="flex" style="gap:12px;margin-top:12px"><button class="btn" onclick="CampaignApp.v21SlotPage=Math.max(1,CampaignApp.v21SlotPage-1);CampaignApp.v21RenderSlots()">上一页</button><span id="slotPageText"></span><button class="btn" onclick="CampaignApp.v21SlotPage++;CampaignApp.v21RenderSlots()">下一页</button></div></div><div><div class="flex between"><h4 id="slotSelectedCount">已选广告位</h4><button class="btn" onclick="CampaignApp.v21SlotDraft=[];CampaignApp.v21RenderSlots()">清空</button></div><div id="slotSelected"></div></div></div></div><div class="modal-foot"><button class="btn btn-ghost" onclick="CampaignApp.closeModal()">取消</button><button class="btn btn-primary" onclick="CampaignApp.v21ConfirmSlots()">确认</button></div>`,true);document.querySelector('#modalMask .modal').classList.add('v21-slots');this.v21RenderSlots();};
 A.v21RenderSlots=function(){const chosen=$('uf-creative')?.classList.contains('stage-hidden')?null:DB.assetFiles.find(f=>f.id===document.querySelector('#ufAssets .picked')?.dataset.id),q=$('slotSearch').value.trim().toLowerCase();const rows=this.v21Catalog.filter(s=>(!chosen||s.dim===chosen.dim)&&[['slotApp','app'],['slotPage','page'],['slotArea','area'],['slotPosition','position'],['slotSize','dim']].every(([id,k])=>!$(id).value||$(id).value===s[k])&&(!q||(s.id+s.name).toLowerCase().includes(q)));const max=Math.max(1,Math.ceil(rows.length/7));this.v21SlotPage=Math.min(this.v21SlotPage,max);$('slotCount').textContent=`候选广告位 (${rows.length})`;$('slotSelectedCount').textContent=`已选广告位 (${this.v21SlotDraft.length})`;$('slotPageText').textContent=`${this.v21SlotPage} / ${max}`;const row=(s,selected)=>`<div class="v21-slot">${selected?'':`<input type="checkbox" aria-label="选择 ${esc(s.name)} ${s.id}" ${this.v21SlotDraft.some(x=>x.id===s.id)?'checked':''} onchange="CampaignApp.v21ToggleSlot('${s.id}',!this.checked)">`}<div style="flex:1"><b>${esc(s.name)}</b><small>${esc(s.id)}<br>${esc(s.app)} · ${s.dim}</small></div><button class="btn btn-sm ${selected?'btn-ghost':'btn-primary'}" ${!selected&&this.v21SlotDraft.some(x=>x.id===s.id)?'disabled':''} onclick="CampaignApp.v21ToggleSlot('${s.id}',${selected})">${selected?'移除':'添加'}</button></div>`;$('slotCandidates').innerHTML=rows.slice((this.v21SlotPage-1)*7,this.v21SlotPage*7).map(s=>row(s,false)).join('')||'<p>无匹配广告位，请调整筛选条件。</p>';$('slotSelected').innerHTML=this.v21SlotDraft.map(s=>row(s,true)).join('')||'<p>尚未选择</p>';};
 A.v21ToggleSlot=function(id,remove){if(remove)this.v21SlotDraft=this.v21SlotDraft.filter(x=>x.id!==id);else if(!this.v21SlotDraft.some(x=>x.id===id)){const s=this.v21Catalog.find(x=>x.id===id);if(this.v21SlotDraft.some(x=>x.dim!==s.dim))return this.toast('同一创意仅支持同尺寸广告位，请选择相同尺寸','warn');this.v21SlotDraft.push(s);}this.v21RenderSlots();};
 A.v21ConfirmSlots=function(){if(!this.v21SlotDraft.length)return this.toast('请至少选择一个广告位','warn');this.v21Selection.slots=structuredClone(this.v21SlotDraft);this.closeModal();this.v21SyncSelection();this.updateUfFormat();};
-wrap('readUfGroup',function(old,...args){const g=old(...args);if(!g)return null;const cp=args[1]||DB.campaigns.find(c=>c.id===args[0]?.camp)||this.ufWorking?.campaign;if(this.ufVal('ufGroupCap')&&(g.dailyCap<=0||g.dailyCap>g.budget||(cp?.dailyCap&&g.dailyCap>cp.dailyCap))){this.toast('每日上限须大于0，且不超过组预算及计划每日上限','warn');return null;}const s=this.v21Selection||{regions:[],slots:[]};s.regions=($('v21Regions')?.value||'').split(/[、,，\n]/).map(x=>x.trim()).filter(Boolean);if(g.geo==='指定地区'&&!s.regions.length){this.toast('请填写指定国家或地区','warn');return null;}if(['指定 App','指定广告位'].includes(g.inventory)&&!s.slots.length){this.toast('请选择具体广告位实例','warn');return null;}const current=DB.adGroups.find(x=>x.id===this.editFlow?.id);if(current&&this.editFlow?.type==='group'&&(current.format!==g.format||current.inventory!==g.inventory||JSON.stringify(current.slots||[])!==JSON.stringify(s.slots))){const slots=g.inventory==='全部兼容库存'?[]:s.slots;const conflict=DB.creatives.some(a=>a.groupId===current.id&&[a,a.pendingVersion].filter(Boolean).some(v=>{const f=DB.assetFiles.find(x=>x.id===v.assetId);return f&&!compatible(f,g.format,slots);}));if(conflict){this.toast('现有创意与新广告形式或广告位不兼容，请先处理创意','warn');return null;}}return {...g,regions:g.geo==='指定地区'?s.regions:[],slots:g.inventory==='全部兼容库存'?[]:s.slots};});
-wrap('fillUfGroup',function(old,g){for(const [id,value] of [['ufInventory',g.inventory],['ufGeo',g.geo],['ufDevice',g.device]]){const e=$(id);if(e&&value&&![...e.options].some(o=>o.value===value))e.add(new Option(value,value));}this.v21Selection={regions:structuredClone(g.regions||[]),slots:structuredClone(g.slots||[])};old(g);this.v21SyncSelection();});
+wrap('readUfGroup',function(old,...args){const g=old(...args);if(!g)return null;const cp=args[1]||DB.campaigns.find(c=>c.id===args[0]?.camp)||this.ufWorking?.campaign;if(this.ufVal('ufGroupCap')&&(g.dailyCap<=0||g.dailyCap>g.budget||(cp?.dailyCap&&g.dailyCap>cp.dailyCap))){this.toast('每日上限须大于0，且不超过组预算及计划每日上限','warn');return null;}const s=this.v21Selection||{regions:[],slots:[]};if(!window.DspRegionCatalog){s.regions=($('v21Regions')?.value||'').split(/[、,，\n]/).map(x=>x.trim()).filter(Boolean);if(g.geo==='指定地区'&&!s.regions.length){this.toast('请填写指定国家或地区','warn');return null;}}if(['指定 App','指定广告位'].includes(g.inventory)&&!s.slots.length){this.toast('请选择具体广告位实例','warn');return null;}const current=DB.adGroups.find(x=>x.id===this.editFlow?.id);if(current&&this.editFlow?.type==='group'&&(current.format!==g.format||current.inventory!==g.inventory||JSON.stringify(current.slots||[])!==JSON.stringify(s.slots))){const slots=g.inventory==='全部兼容库存'?[]:s.slots;const conflict=DB.creatives.some(a=>a.groupId===current.id&&[a,a.pendingVersion].filter(Boolean).some(v=>{const f=DB.assetFiles.find(x=>x.id===v.assetId);return f&&!compatible(f,g.format,slots);}));if(conflict){this.toast('现有创意与新广告形式或广告位不兼容，请先处理创意','warn');return null;}}return {...g,regions:g.regions??(g.geo==='指定地区'?s.regions:[]),slots:g.inventory==='全部兼容库存'?[]:s.slots};});
+wrap('fillUfGroup',function(old,g){for(const [id,value] of [['ufInventory',g.inventory],['ufGeo',g.geo],['ufDevice',g.device]]){const e=$(id);if(e?.options&&value&&![...e.options].some(o=>o.value===value))e.add(new Option(value,value));}this.v21Selection={regions:structuredClone(g.regions||[]),slots:structuredClone(g.slots||[])};old(g);this.v21SyncSelection();});
 A.v21Enhance=function(){if(!$('ufHeadline'))return;this.v21Selection={regions:structuredClone(this.ufWorking?.group?.regions||[]),slots:structuredClone(this.ufWorking?.group?.slots||[])};
  if(!$('v21Scope')&&$('ufInventory'))$('ufInventory').closest('.field').insertAdjacentHTML('beforeend','<div id="v21Scope"><button class="btn" type="button" onclick="CampaignApp.v21OpenSlots()">选择广告位实例</button><p id="v21ScopeSummary"></p></div>');
- if(!$('v21Regions')&&$('ufGeo'))$('ufGeo').closest('.field').insertAdjacentHTML('beforeend','<div id="v21RegionField"><input class="input" id="v21Regions" placeholder="填写国家/地区，多个用顿号分隔"><small>演示输入；正式选项以平台地区清单为准</small></div>');
+ if(!window.DspRegionCatalog&&!$('v21Regions')&&$('ufGeo'))$('ufGeo').closest('.field').insertAdjacentHTML('beforeend','<div id="v21RegionField"><input class="input" id="v21Regions" placeholder="填写国家/地区，多个用顿号分隔"><small>演示输入；正式选项以平台地区清单为准</small></div>');
  if($('ufGeo'))$('ufGeo').onchange=()=>this.v21SyncSelection();if($('ufInventory'))$('ufInventory').onchange=()=>{this.v21SyncSelection();if(this.ufVal('ufInventory')!=='全部兼容库存')this.v21OpenSlots();};this.v21SyncSelection();
  for(const [id,max] of [['ufHeadline',100],['ufDescription',200],['ufCta',20],['ufLanding',500]]){const e=$(id);if(!e)continue;e.maxLength=max;const counter=document.createElement('small');counter.className='v21-counter';e.after(counter);const update=()=>counter.textContent=`${e.value.length} / ${max}`;e.addEventListener('input',update);update();}
  const a=DB.creatives.find(x=>x.id===this.editFlow?.id);if(a?.status==='rejected')$('uf-creative').querySelector('.paper-block').insertAdjacentHTML('afterbegin',`<div class="notice">驳回原因：${esc(a.rejectReason||a.reason||'原因尚未同步')}</div>`);
@@ -2956,9 +3566,10 @@ A.ufLibraryCompatibleAssets=function(){
  return DB.assetFiles.filter(file=>file.type==='image'&&compatible(file,format,slots));
 };
 A.openUfAssetLibrary=function(){
+ if(this.v21Editing)return this.toast('请先确认或取消上级修改','warn');
  if(this.isTextCreative())return this.toast('文字广告无需选择图片素材','info');
  const root=document.querySelector('.unified-create'),current=document.querySelector('#ufAssets .picked')?.dataset.id||'';
- this.assetPickerDraft={returnPage:this.cur,curCamp:this.curCamp,curGroup:this.curGroup,format:this.ufVal('ufFormat')||group()?.format,inventory:this.ufVal('ufInventory')||group()?.inventory,slots:structuredClone(this.v21Selection?.slots||[]),values:Object.fromEntries([...root.querySelectorAll('input[id],select[id],textarea[id]')].map(input=>[input.id,input.value])),selectedAssetId:current,ufWorking:structuredClone(this.ufWorking||{}),v21Selection:structuredClone(this.v21Selection||{slots:[],regions:[]}),ufInitialDirty:this.ufInitialDirty};
+ this.assetPickerDraft={returnPage:this.cur,curCamp:this.curCamp,curGroup:this.curGroup,format:this.ufVal('ufFormat')||group()?.format,inventory:this.ufVal('ufInventory')||group()?.inventory,slots:structuredClone(this.v21Selection?.slots||[]),values:Object.fromEntries([...root.querySelectorAll('input[id],select[id],textarea[id]')].map(input=>[input.id,input.value])),landingMacro:$('ufLandingMacro')?.checked===true,selectedAssetId:current,ufWorking:structuredClone(this.ufWorking||{}),trafficListOwnerId:this.trafficListOwnerId,v21Selection:structuredClone(this.v21Selection||{slots:[],regions:[]}),ufInitialDirty:this.ufInitialDirty};
  this.ufLibrarySelection=current;this.assetPickerFolder='';this.assetPickerQuery='';this.go('assetpicker');
 };
 A.view_assetpicker=function(){
@@ -3015,9 +3626,13 @@ A.renderUfAssetLibrary=function(){
 A.selectUfAssetFolder=function(id){this.assetPickerFolder=id;this.assetPickerOpen[id]=true;this.renderUfAssetTree();this.renderUfAssetLibrary();};
 A.selectUfLibraryAsset=function(id){const file=DB.assetFiles.find(item=>item.id===id);if(!file)return;const compatibleIds=new Set(this.ufLibraryCompatibleAssets().map(item=>item.id));if(!compatibleIds.has(id))return this.toast('该素材与当前广告形式或广告位规格不兼容','warn');this.ufLibrarySelection=id;this.renderUfAssetLibrary();for(const buttonId of ['ufLibraryConfirm','ufLibraryConfirmTop'])if($(buttonId))$(buttonId).disabled=false;const text=$('ufLibrarySelectionText');if(text){text.textContent=`${file.name} · ${file.dim} · ${file.size}`;if(text.previousElementSibling)text.previousElementSibling.textContent='已选择素材';}};
 A.restoreUfAssetPickerDraft=function(draft,selectedId){
- this.curCamp=draft.curCamp;this.curGroup=draft.curGroup;this.ufWorking=structuredClone(draft.ufWorking||this.ufWorking||{});
+ this.curCamp=draft.curCamp;this.curGroup=draft.curGroup;this.trafficListOwnerId=draft.trafficListOwnerId;this.ufWorking=structuredClone(draft.ufWorking||this.ufWorking||{});
  if(!this.editFlow&&draft.returnPage==='newplan'&&draft.ufWorking?.campaign&&draft.ufWorking?.group){this.fillUfCampaign(draft.ufWorking.campaign);this.ufWorking=structuredClone(draft.ufWorking);this.completeUfLevel('uf-campaign',`${draft.ufWorking.campaign.name} · ${draft.ufWorking.campaign.period}`);this.unlockUf('uf-group',2);this.fillUfGroup(draft.ufWorking.group);this.completeUfLevel('uf-group',`${draft.ufWorking.group.name} · ${draft.ufWorking.group.bidType} ${fmtMoney(draft.ufWorking.group.bid)}`);this.unlockUf('uf-creative',3);}
- Object.entries(draft.values||{}).forEach(([id,value])=>{if($(id))$(id).value=value;});this.v21Selection=structuredClone(draft.v21Selection||{slots:[],regions:[]});this.v21SyncSelection?.();
+ Object.entries(draft.values||{}).forEach(([id,value])=>{if($(id))$(id).value=value;});
+ if($('ufLandingMacro'))$('ufLandingMacro').checked=draft.landingMacro===true;
+ this.syncLandingMacro();
+ this.syncGroupGoalField('ufGroupGoal');
+ this.v21Selection=structuredClone(draft.v21Selection||{slots:[],regions:[]});this.v21SyncSelection?.();
  const cells=[...document.querySelectorAll('#ufAssets .asset-cell')];cells.forEach(cell=>cell.classList.toggle('picked',cell.dataset.id===selectedId));this.ufInitialDirty=draft.ufInitialDirty;this.updateUfFormat();this.setUfActiveStep('uf-creative');this.focusUnifiedLevel('uf-creative');
 };
 A.backFromUfAssetLibrary=function(useSelection){
@@ -3029,7 +3644,7 @@ A.confirmUfLibraryAsset=function(){
 };
 wrap('updateUfFormat',function(old){old();this.syncCreativeFormatFields();const grid=$('ufAssets');if(!grid)return;const text=this.isTextCreative(),field=grid.closest('.field');if(field){field.hidden=text;field.style.display=text?'none':'';}if(text){grid.querySelectorAll('.picked').forEach(cell=>cell.classList.remove('picked'));$('v21NoAsset')?.remove();$('v21AssetHint')?.remove();const hint=$('ufFormatHint');if(hint)hint.textContent='文字广告无需图片素材，请在广告创意中填写文案和目标链接。';return;}const fmt=this.ufVal('ufFormat')||group()?.format,slots=(this.ufVal('ufInventory')||group()?.inventory)==='全部兼容库存'?[]:this.v21Selection?.slots;for(const cell of grid.querySelectorAll('.asset-cell')){const f=DB.assetFiles.find(x=>x.id===cell.dataset.id),ok=f&&compatible(f,fmt,slots);cell.hidden=!ok;if(!ok)cell.classList.remove('picked');}if(!grid.querySelector('.asset-cell:not([hidden])')){if(!$('v21NoAsset'))grid.insertAdjacentHTML('afterend','<p id="v21NoAsset">暂无兼容素材，请上传符合规格的图片或动图。</p>');}else $('v21NoAsset')?.remove();});
 A.v21ValidateCreative=function(){let u;try{u=new URL(this.ufVal('ufLanding'));}catch{}if(!u||!['http:','https:'].includes(u.protocol)||!u.hostname||/\s/.test(this.ufVal('ufLanding'))||this.ufVal('ufLanding').length>500){this.toast('请填写有效的HTTP/HTTPS链接，最多500字','warn');return false;}for(const [id,n] of [['ufHeadline',100],['ufDescription',200],['ufCta',20]])if(this.isTextCreative()&&this.ufVal(id).length>n){this.toast('创意文案超出字数限制','warn');return false;}const a=document.querySelector('#ufAssets .picked');if(!this.isTextCreative()&&(!a||a.hidden)){this.toast('请选择兼容素材','warn');return false;}return true;};
-for(const method of ['submitUnified','submitStandaloneUnifiedCreative','saveUnifiedCreativeEdit','saveUnifiedCreativeCopy'])wrap(method,function(old){if(!this.v21ValidateCreative())return;if(this.v21Editing)return this.toast('请先确认或取消上级修改','warn');const cp=campaign();if(cp?.status==='archived')return this.toast('归档计划仅供查看','warn');const cr=DB.creatives.find(x=>x.id===this.editFlow?.id);if(this.editFlow?.type!=='creativeCopy'&&cr&&(cr.status==='review'||cr.pendingVersion?.status==='review'))return this.toast('审核中不可重复修改','warn');const selection=structuredClone(this.v21Selection||{slots:[],regions:[]});const ids=new Set(DB.adGroups.map(x=>x.id));old();const g=DB.adGroups.find(x=>!ids.has(x.id));if(g){g.regions=g.geo==='指定地区'?selection.regions:[];g.slots=g.inventory==='全部兼容库存'?[]:selection.slots;this.save();}});
+for(const method of ['submitUnified','submitStandaloneUnifiedCreative','saveUnifiedCreativeEdit','saveUnifiedCreativeCopy'])wrap(method,function(old){if(!this.v21ValidateCreative())return;if(this.v21Editing)return this.toast('请先确认或取消上级修改','warn');const cp=campaign();if(cp?.status==='archived')return this.toast('归档计划仅供查看','warn');const cr=DB.creatives.find(x=>x.id===this.editFlow?.id);if(this.editFlow?.type!=='creativeCopy'&&cr&&(cr.status==='review'||cr.pendingVersion?.status==='review'))return this.toast('审核中不可重复修改','warn');const selection=structuredClone(this.v21Selection||{slots:[],regions:[]});const ids=new Set(DB.adGroups.map(x=>x.id));old();const g=DB.adGroups.find(x=>!ids.has(x.id));if(g){g.regions??=g.geo==='指定地区'?selection.regions:[];g.slots=g.inventory==='全部兼容库存'?[]:selection.slots;this.save();}});
 // Preserve all fields for standalone group saves; readUfGroup already includes them.
 A.openUfUpload=function(){this.modal('<div class="modal-head"><h3>添加素材</h3></div><div class="modal-body"><p>图片或动图，仅选一份；本地演示会读取实际尺寸，不上传服务器。</p><input type="file" id="v21File" accept="image/png,image/jpeg,image/gif"><p>JPG / PNG / GIF；演示上限10MB，正式限制以SSP素材规则为准。</p></div><div class="modal-foot"><button class="btn" onclick="CampaignApp.closeModal()">取消</button><button class="btn btn-primary" onclick="CampaignApp.finishUfUpload()">添加素材</button></div>',true);};
 A.finishUfUpload=async function(){const file=$('v21File')?.files?.[0];if(!file)return this.toast('请先选择文件','warn');if(!['image/png','image/jpeg','image/gif'].includes(file.type)||file.size>10*1024*1024)return this.toast('请选择10MB以内的JPG、PNG或GIF','warn');const url=URL.createObjectURL(file),img=new Image();try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});const f={id:'F-'+Date.now(),folder:'native',name:file.name,type:'image',dim:`${img.naturalWidth}×${img.naturalHeight}`,size:Math.ceil(file.size/1024)+' KB',updated:new Date().toISOString().slice(0,10)};if(!compatible(f,this.ufVal('ufFormat')||group()?.format,(this.ufVal('ufInventory')||group()?.inventory)==='全部兼容库存'?[]:this.v21Selection?.slots))return this.toast('素材尺寸与当前广告形式或已选广告位不兼容','warn');f.preview=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});DB.assetFiles.push(f);this.closeModal();$('ufAssets').querySelectorAll('.picked').forEach(x=>x.classList.remove('picked'));$('ufAssets').insertAdjacentHTML('afterbegin',`<div class="asset-cell picked" data-id="${f.id}" onclick="CampaignApp.pickCompatibleAsset(this)"><div class="asset-thumb"><img src="${f.preview}" alt="${esc(f.name)}" style="max-width:100%;height:64px;object-fit:contain"></div><div class="asset-meta">${f.dim} · ${f.size}</div></div>`);this.save();this.updateUfFormat();this.toast('素材已加入本地演示');}catch{this.toast('无法读取图片，请更换文件重试','warn');}finally{URL.revokeObjectURL(url);}};
@@ -3039,7 +3654,14 @@ A.finishUfUpload=async function(){const file=$('v21File')?.files?.[0];if(!file)r
 
 
 wrap('validateUfCampaignChildren',function(old,id,c){if(c.dailyCap&&DB.adGroups.some(g=>g.camp===id&&g.dailyCap>c.dailyCap)){this.toast('计划每日上限不能低于已有广告组每日上限','warn');return false;}return old(id,c);});
-wrap('fillUfCreative',function(old,a){old(a);const v=a.pendingVersion||a;for(const [id,k] of [['ufHeadline','headline'],['ufDescription','description'],['ufCta','cta'],['ufLanding','landing']])this.setUfValue(id,v[k]??a[k]??'');document.querySelectorAll('#ufAssets .asset-cell').forEach(e=>e.classList.toggle('picked',e.dataset.id===(v.assetId||a.assetId)));});
+wrap('fillUfCreative',function(old,a){
+ old(a);const v=a.pendingVersion||a;
+ for(const [id,k] of [['ufHeadline','headline'],['ufDescription','description'],['ufCta','cta']])this.setUfValue(id,v[k]??a[k]??'');
+ this.setUfValue('ufLanding',v.landingBase??v.landing??a.landingBase??a.landing??'');
+ if($('ufLandingMacro'))$('ufLandingMacro').checked=(v.landingMacro??a.landingMacro)===true;
+ this.syncLandingMacro();
+ document.querySelectorAll('#ufAssets .asset-cell').forEach(e=>e.classList.toggle('picked',e.dataset.id===(v.assetId||a.assetId)));
+});
 wrap('v21Enhance',function(old){old();document.querySelectorAll('#ufAssets .asset-cell').forEach(e=>{const f=DB.assetFiles.find(x=>x.id===e.dataset.id);if(f)e.querySelector('.asset-thumb').innerHTML=creativeThumb({assetId:f.id,fmt:this.ufVal('ufFormat'),name:f.name});});});
 
 
@@ -3117,57 +3739,3 @@ if(!window.OpsDelivery){
 if(window.OpsDelivery)window.OpsDelivery.install(CampaignApp,HostApp,HostDB,seeds);
 
 })(App, DB);
-
-/* ===== RTA selection on ad-group level ===== */
-(()=>{
-  const A=window.CampaignApp,CDB=window.CampaignDB,HDB=DB;if(!A||!CDB)return;
-  const wrap=(name,handler)=>{const original=A[name];if(!original)return;A[name]=function(...args){return handler.call(this,original.bind(this),...args);};};
-  const opsRtaForCurrentAdvertiser=()=>{
-    try{
-      const ops=JSON.parse(localStorage.getItem('ht-admin')||'null'),dsp=JSON.parse(localStorage.getItem('ht-dsp')||'null')||HDB;
-      if(!ops?.tenants||!dsp)return null;
-      const account=dsp.profile?.account||{},memberships=dsp.advertiserMemberships||[],active=memberships.find(item=>item.id===dsp.activeAdvertiserId)||memberships.find(item=>!['review','rejected'].includes(item.status)),session=localStorage.getItem('54ads_session_dsp'),accountId=account.tenantId||account.advertiserId,norm=value=>String(value||'').trim().toLowerCase();
-      const tenants=ops.tenants.filter(item=>item.type==='dsp'),matches=[
-        tenants.find(item=>item.id===dsp.activeAdvertiserId||item.advertiserSubjectId&&item.advertiserSubjectId===dsp.activeAdvertiserId),
-        tenants.find(item=>active?.name&&[item.org,item.advertiserSubjectName,item.legalName].some(name=>norm(name)===norm(active.name))),
-        tenants.find(item=>item.id===accountId),
-        tenants.find(item=>account.email&&item.email===account.email),
-        tenants.find(item=>session&&item.user===session),
-        tenants.find(item=>item.id===dsp.rtaAdvertiserId)
-      ].filter(Boolean),target=matches[0],stateFor=tenant=>{
-        if(Array.isArray(ops.rtaConfigs)){
-          const configs=ops.rtaConfigs.filter(config=>config.status==='active'&&Array.isArray(config.advertiserIds)&&config.advertiserIds.includes(tenant.id));
-          return {enabled:configs.length>0,configs};
-        }
-        return tenant.rta||{enabled:false,configs:[]};
-      };
-      if(target)return stateFor(target);
-      const linked=tenants.filter(item=>item.dspLinked===true);
-      if(linked.length===1)return stateFor(linked[0]);
-      return null;
-    }catch(error){return null;}
-  };
-  const rtaState=()=>{
-    const opsPage=/ops\.html(?:$|[?#])/i.test(location.pathname+location.search);let local=HDB.rta||{},managed=HDB.rtaManagedByOps===true;
-    if(!opsPage){try{const latest=JSON.parse(localStorage.getItem('ht-dsp')||'null'),opsRta=opsRtaForCurrentAdvertiser();if(opsRta){local=opsRta;managed=true;}else if(latest){local=latest.rta||{};managed=latest.rtaManagedByOps===true;}HDB.rta=local;HDB.rtaManagedByOps=managed;HDB.rtaAdvertiserId=latest?.rtaAdvertiserId||HDB.rtaAdvertiserId||'';}catch(error){}}
-    return {enabled:local.enabled===true&&(managed||opsPage),configs:(local.configs||[]).filter(config=>config.status!=='disabled')};
-  };
-  const normalizeRtaFallback=value=>value==='allow'?'allow':'skip';
-  const rtaFallbackLabel=value=>normalizeRtaFallback(value)==='allow'?'继续竞价':'跳过竞价';
-  const rtaBlock=(prefix,selectedId='',enabled=false,selectedFallback='')=>{
-    const state=rtaState(),configs=state.configs,available=state.enabled&&configs.length;
-    if(!available)return '';
-    const selected=configs.find(config=>config.id===selectedId)||configs[0],fallback=normalizeRtaFallback(selectedFallback||selected?.fallback),options=configs.map(config=>`<option value="${config.id}" ${selected?.id===config.id?'selected':''}>${config.name} · ${config.strategyName||config.country||'未命名策略'}</option>`).join('');
-    return `<div class="rta-group-setting"><div class="rta-group-setting-head"><label class="rta-switch"><input type="checkbox" id="${prefix}RtaEnabled" ${enabled?'checked':''} onchange="CampaignApp.toggleGroupRtaFields('${prefix}')"><span></span></label><div><b>启用 RTA 人群判断</b><p>竞价前先向 RTA 查询该设备是否可投放。</p></div></div><div class="input-row rta-group-fields" id="${prefix}RtaFields" style="${enabled?'':'display:none'}"><div class="field"><label>RTA 配置</label><select class="select" id="${prefix}RtaConfig" onchange="CampaignApp.syncGroupRtaFallback('${prefix}')">${options}</select></div><div class="field"><label>异常处理</label><select class="select" id="${prefix}RtaFallback"><option value="skip" ${fallback==='skip'?'selected':''}>跳过竞价（推荐）</option><option value="allow" ${fallback==='allow'?'selected':''}>继续竞价</option></select></div></div></div>`;
-  };
-  A.toggleGroupRtaFields=function(prefix){const checked=document.getElementById(prefix+'RtaEnabled')?.checked,fields=document.getElementById(prefix+'RtaFields');if(fields)fields.style.display=checked?'':'none';};
-  A.syncGroupRtaFallback=function(prefix){const configId=document.getElementById(prefix+'RtaConfig')?.value||'',fallback=document.getElementById(prefix+'RtaFallback'),config=rtaState().configs.find(item=>item.id===configId);if(fallback)fallback.value=normalizeRtaFallback(config?.fallback);};
-  wrap('view_newplan',function(old,...args){return old(...args).replace('<!-- RTA_UNIFIED_GROUP_SLOT -->',rtaBlock('uf'));});
-  wrap('view_newgroup',function(old,...args){return old(...args).replace('<!-- RTA_STANDALONE_GROUP_SLOT -->',rtaBlock('group'));});
-  wrap('readUfGroup',function(old,...args){const group=old(...args);if(!group)return group;const enabled=!!document.getElementById('ufRtaEnabled')?.checked,configId=document.getElementById('ufRtaConfig')?.value||'',fallback=normalizeRtaFallback(document.getElementById('ufRtaFallback')?.value);return {...group,rtaEnabled:enabled,rtaConfigId:enabled?configId:'',rtaFallback:enabled?fallback:'',rtaPolicy:enabled?(fallback==='allow'?'allow-on-error':'skip-on-error'):'off'};});
-  wrap('fillUfGroup',function(old,group,...args){const result=old(group,...args),checkbox=document.getElementById('ufRtaEnabled'),select=document.getElementById('ufRtaConfig'),fallback=document.getElementById('ufRtaFallback');if(checkbox)checkbox.checked=!!group.rtaEnabled;if(select&&group.rtaConfigId)select.value=group.rtaConfigId;const config=rtaState().configs.find(item=>item.id===(select?.value||group.rtaConfigId));if(fallback)fallback.value=normalizeRtaFallback(group.rtaFallback||config?.fallback);this.toggleGroupRtaFields('uf');return result;});
-  wrap('submitGroup',function(old,...args){const enabled=!!document.getElementById('groupRtaEnabled')?.checked,configId=document.getElementById('groupRtaConfig')?.value||'',fallback=normalizeRtaFallback(document.getElementById('groupRtaFallback')?.value),before=new Set((CDB.adGroups||[]).map(group=>group.id)),result=old(...args),created=(CDB.adGroups||[]).find(group=>!before.has(group.id));if(created){created.rtaEnabled=enabled;created.rtaConfigId=enabled?configId:'';created.rtaFallback=enabled?fallback:'';created.rtaPolicy=enabled?(fallback==='allow'?'allow-on-error':'skip-on-error'):'off';this.save();}return result;});
-  wrap('openCreativeSourceStep',function(old,draft,...args){if(draft?.group){const working=this.ufWorking?.group||{};draft.group.rtaEnabled=!!working.rtaEnabled;draft.group.rtaConfigId=working.rtaConfigId||'';draft.group.rtaFallback=working.rtaEnabled?normalizeRtaFallback(working.rtaFallback):'';draft.group.rtaPolicy=draft.group.rtaEnabled?(draft.group.rtaFallback==='allow'?'allow-on-error':'skip-on-error'):'off';}return old(draft,...args);});
-  wrap('view_groupdetail',function(old,...args){const html=old(...args),group=(CDB.adGroups||[]).find(item=>item.id===this.curGroup);if(!group)return html;const config=rtaState().configs.find(item=>item.id===group.rtaConfigId),fallback=normalizeRtaFallback(group.rtaFallback||config?.fallback),summary=`<div><dt>RTA 人群判断</dt><dd>${group.rtaEnabled?`<span class="badge green">已启用</span> ${config?.name||group.rtaConfigId||''}`:'<span class="badge gray">未启用</span>'}</dd></div>${group.rtaEnabled?`<div><dt>异常处理</dt><dd>${rtaFallbackLabel(fallback)}</dd></div>`:''}`;return html.replace('</dl>\n    </div>',`${summary}</dl>\n    </div>`);});
-  const style=document.createElement('style');style.textContent=`.rta-group-setting{margin-top:14px;padding:14px;border:1px solid rgba(91,91,240,.22);border-radius:12px;background:rgba(91,91,240,.045)}.rta-group-setting.is-disabled{border-color:var(--line);background:var(--soft)}.rta-group-setting-head{display:flex;align-items:center;gap:12px}.rta-group-setting-head>div{flex:1}.rta-group-setting-head p{margin-top:4px;color:var(--muted);font-size:12px}.rta-switch{position:relative;display:inline-flex}.rta-switch input{position:absolute;opacity:0}.rta-switch span{width:38px;height:22px;border-radius:999px;background:#cbd5e1;position:relative;cursor:pointer;transition:.2s}.rta-switch span:after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.2);transition:.2s}.rta-switch input:checked+span{background:var(--accent)}.rta-switch input:checked+span:after{transform:translateX(16px)}.rta-group-fields{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.rta-static-value{height:40px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);font-size:13px}`;document.head.append(style);
-})();

@@ -1,0 +1,78 @@
+/* 统一名单与按广告计划、广告组分配名单项目。 */
+.bl-editor [hidden],.bl-allocation-dialog[hidden],.bl-allocation-dialog [hidden],.bl-mode-dialog[hidden],.bl-mode-dialog [hidden] { display:none!important; }
+.bl-grouped-section { grid-column:1 / -1; min-width:0; padding-top:16px; border-top:1px solid var(--border); }
+.bl-grouped-heading { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px 18px; }
+.bl-grouped-heading > div { flex:1; min-width:180px; }
+.bl-grouped-heading h3 { margin:0; color:var(--text); font-size:14px; line-height:1.5; }
+.bl-grouped-heading p,.bl-grouped-note { margin:5px 0 0; color:var(--text-2); font-size:12px; line-height:1.7; }
+.bl-grouped-heading > .btn { flex:none; }
+.bl-grouped-note { margin-bottom:12px; }
+.bl-allocation-scroll { max-width:100%; margin-top:12px; overflow:auto; border:1px solid var(--border); border-radius:9px; }
+.bl-allocation-table { width:100%; min-width:600px; table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
+.bl-allocation-table th { padding:10px 12px; color:var(--text-2); font-size:12px; letter-spacing:0; text-transform:none; }
+.bl-allocation-table td { padding:12px; overflow-wrap:anywhere; }
+.bl-allocation-table th:nth-child(1) { width:42%; }
+.bl-allocation-table th:nth-child(2) { width:18%; }
+.bl-allocation-table th:nth-child(3) { width:16%; }
+.bl-allocation-table th:nth-child(4) { width:24%; }
+.bl-allocation-table b { display:block; color:var(--text); font-weight:600; line-height:1.5; }
+.bl-allocation-table small { display:block; margin-top:4px; color:var(--text-2); font-size:11px; line-height:1.5; }
+.bl-allocation-table .badge { margin-top:5px; font-size:10px; white-space:nowrap; }
+.bl-allocation-table .num { text-align:right; }
+.bl-allocation-table :is(th,td):last-child { text-align:right; white-space:nowrap; }
+.bl-allocation-table .btn { padding:5px 8px; font-size:12px; }
+.bl-allocation-table .btn + .btn { margin-left:5px; }
+.bl-allocation-empty { margin:12px 0 0; padding:24px 16px; border:1px dashed var(--border-strong); border-radius:9px; color:var(--text-2); font-size:13px; line-height:1.7; text-align:center; }
+.bl-allocation-table td.bl-allocation-empty { margin:0; border:none; border-radius:0; text-align:center; white-space:normal; }
+.bl-allocation-dialog { width:min(700px,calc(100vw - 28px)); }
+.bl-allocation-dialog form,.bl-mode-dialog form { margin:0; }
+.bl-allocation-target { display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; min-width:0; margin:0 0 16px; padding:12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.bl-allocation-target > span { flex:none; padding:2px 6px; border-radius:5px; background:var(--accent-soft); color:var(--accent-strong); font-size:11px; }
+.bl-allocation-target b { color:var(--text); font-weight:650; }
+.bl-allocation-target small { color:var(--text-2); font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+.bl-allocation-hint { margin:7px 0 0; color:var(--text-2); font-size:12px; line-height:1.7; }
+.bl-allocation-hint.is-error { color:var(--negative); }
+.bl-allocation-dialog .bl-items { min-height:220px; }
+.bl-allocation-dialog .bl-dialog-body > .field { margin-bottom:0; }
+.bl-mode-dialog { width:min(580px,calc(100vw - 28px)); }
+.bl-mode-dialog .bl-dialog-body > p { margin:0 0 14px; color:var(--text-2); font-size:13px; line-height:1.7; }
+.bl-mode-options { display:grid; gap:10px; }
+.bl-mode-options label { display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--border-strong); border-radius:9px; cursor:pointer; }
+.bl-mode-options label:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.bl-mode-options input { flex:none; width:16px; height:16px; margin:2px 0 0; accent-color:var(--accent); cursor:pointer; }
+.bl-mode-options b { display:block; color:var(--text); font-size:13px; font-weight:650; line-height:1.5; }
+.bl-mode-options small { display:block; margin-top:4px; color:var(--text-2); font-size:12px; line-height:1.6; }
+.bl-allocation-dialog :is(.input,.select,textarea.input):focus,.bl-mode-dialog :is(.input,.select,textarea.input):focus { box-shadow:none; }
+.bl-allocation-dialog :is(button,input,select,textarea,summary):focus-visible,.bl-mode-dialog :is(button,input,select,textarea,summary):focus-visible,.bl-allocation-scroll:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+@media(max-width:640px){
+  .bl-grouped-heading { gap:10px; }
+  .bl-grouped-heading > .btn { margin-left:auto; }
+  .bl-allocation-dialog,.bl-mode-dialog { width:calc(100vw - 20px); max-height:calc(100dvh - 20px); }
+  .bl-allocation-dialog .bl-dialog-head,.bl-allocation-dialog .bl-dialog-body,.bl-allocation-dialog .bl-dialog-foot,.bl-mode-dialog .bl-dialog-head,.bl-mode-dialog .bl-dialog-body,.bl-mode-dialog .bl-dialog-foot { padding:14px; }
+  .bl-allocation-target { padding:10px; }
+  .bl-mode-options label { padding:10px; }
+}
+
+.bl-allocation-details { display:grid; gap:18px; }
+.bl-allocation-details .bl-allocation-target { margin-bottom:8px; }
+
+/* 计划层级默认收起，展开后显示已选广告组。 */
+.bl-allocation-table tr.bl-allocation-plan { background:var(--surface); }
+.bl-allocation-table tr.bl-allocation-plan:hover { background:var(--surface-2); }
+.bl-allocation-table tr.bl-allocation-child { background:color-mix(in srgb,var(--surface-2) 65%,var(--surface)); }
+.bl-allocation-table tr.bl-allocation-child:hover { background:var(--surface-2); }
+.bl-plan-cell { display:flex; align-items:flex-start; gap:8px; min-width:0; }
+.bl-plan-expand,.bl-plan-spacer { display:inline-flex; align-items:center; justify-content:center; flex:0 0 24px; width:24px; height:24px; margin-top:2px; }
+.bl-plan-expand { padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
+.bl-plan-expand:hover { background:var(--accent-soft); color:var(--accent-strong); }
+.bl-plan-expand svg { display:block; width:14px; height:14px; transition:transform .16s ease; }
+.bl-plan-expand[aria-expanded="true"] svg { transform:rotate(90deg); }
+.bl-plan-copy { min-width:0; flex:1; }
+.bl-allocation-table .bl-plan-copy .badge,.bl-allocation-table .bl-group-cell .badge { margin:0 0 5px; }
+.bl-plan-groups { display:inline-flex; align-items:center; max-width:100%; margin-top:5px; padding:0; border:0; background:none; color:var(--accent-strong); font:500 12px/1.5 var(--font); text-align:left; cursor:pointer; }
+.bl-plan-groups:hover { color:var(--accent); }
+.bl-allocation-table .bl-plan-context { margin-top:5px; color:var(--text-2); font-size:11px; line-height:1.6; }
+.bl-group-cell { position:relative; min-width:0; padding-left:32px; }
+.bl-group-cell::before { position:absolute; inset:0 auto 50% 11px; width:12px; border-left:1px solid var(--border-strong); border-bottom:1px solid var(--border-strong); border-bottom-left-radius:4px; content:''; }
+.bl-group-cell > div { min-width:0; }
+.bl-plan-expand:focus-visible,.bl-plan-groups:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }

@@ -178,11 +178,7 @@ window.OpsDelivery={
       if(cr&&task?.status!=='pending'){this.toast('该审核任务已处理','info');return;}
       if(cr&&task.deliveryVersion&&(task.deliveryVersion!==(cr.pendingVersion?.version||cr.version||1))){this.toast('请审核最新提交的创意版本','info');return;}
       auditAct.call(this,id,status);
-      if(!cr||task.status!==status)return;
-      const rejected=status==='rejected';
-      if(cr.pendingVersion){if(rejected){cr.pendingVersion.status='rejected';cr.pendingVersion.rejectReason=task.note;cr.changeStatus='rejected';}else{Object.assign(cr,cr.pendingVersion);delete cr.pendingVersion;delete cr.changeStatus;cr.status='active';}}
-      else cr.status=rejected?'rejected':'active';
-      cr.rejectReason=rejected?task.note||'审核未通过':'';C.save();
+
     };
     H.openRejectedAdEdit=function(id){C.openRtbCreativeEdit(id,'plans');};
     H.deliveryAuditMarkup=function(t){

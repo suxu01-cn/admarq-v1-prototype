@@ -1,0 +1,58 @@
+/* 名单项目的表格导入与预览。 */
+.bl-items-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; margin-bottom:7px; }
+.bl-items-toolbar > label { margin:0; color:var(--text); font-size:12.5px; font-weight:650; }
+.bl-items-toolbar > div { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.bl-items-toolbar .btn { font-size:12px; }
+.bl-items-toolbar a { color:var(--accent-strong); font-size:12px; text-decoration:none; cursor:pointer; }
+.bl-items-toolbar a:hover { color:var(--accent); }
+.bl-import-hint,.bl-import-status { margin:7px 0 0; color:var(--text-2); font-size:12px; line-height:1.6; }
+.bl-import-status:empty { display:none; }
+.bl-import-status.is-error { color:var(--negative); }
+.bl-import-dialog { width:min(760px,calc(100vw - 28px)); max-width:none; max-height:90dvh; margin:auto; padding:0; overflow:hidden; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:var(--text); box-shadow:var(--shadow-lg); }
+.bl-import-dialog[open] { display:flex; flex-direction:column; }
+.bl-import-dialog[hidden],.bl-import-dialog [hidden] { display:none; }
+.bl-import-dialog::backdrop { background:rgba(15,27,45,.42); }
+.bl-import-dialog .bl-dialog-head,.bl-import-dialog .bl-dialog-foot { position:static; flex:none; }
+.bl-import-dialog .bl-dialog-body { display:grid; flex:1; grid-template-columns:minmax(0,1fr); align-content:start; gap:16px; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.bl-import-dialog form { margin:0; }
+.bl-import-file { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; min-width:0; padding:12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); font-size:13px; }
+.bl-import-file > div { flex:1; min-width:0; }
+.bl-import-file strong,.bl-import-file b { font-weight:600; overflow-wrap:anywhere; }
+.bl-import-file small { display:block; margin-top:4px; color:var(--text-2); font-size:12px; }
+.bl-import-file .btn { flex:none; }
+.bl-import-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:12px; }
+.bl-import-controls > label,.bl-import-controls .field { display:grid; gap:6px; min-width:0; margin:0; color:var(--text-2); font-size:12px; font-weight:600; }
+.bl-import-controls .field > label { margin:0; color:var(--text-2); font-size:12px; }
+.bl-import-controls .input,.bl-import-controls .select { min-width:0; height:36px; padding-block:0; font-size:13px; font-weight:400; }
+.bl-import-header-toggle { display:flex; align-items:center; gap:8px; color:var(--text); font-size:13px; font-weight:400; cursor:pointer; }
+.bl-import-header-toggle input,.bl-import-mode input { width:15px; height:15px; margin:0; flex:none; accent-color:var(--accent); cursor:pointer; }
+.bl-import-mode { display:flex; align-items:center; flex-wrap:wrap; gap:10px 22px; margin:0; padding:0; border:0; color:var(--text); font-size:13px; }
+.bl-import-mode legend { margin-bottom:8px; padding:0; color:var(--text-2); font-size:12px; font-weight:600; }
+.bl-import-mode label { display:inline-flex; align-items:center; gap:8px; font-weight:400; cursor:pointer; }
+.bl-import-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.bl-import-stats > div { min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface-2); color:var(--text-2); font-size:12px; line-height:1.5; }
+.bl-import-stats b,.bl-import-stats strong { display:block; margin-top:4px; color:var(--text); font-size:20px; font-weight:650; font-variant-numeric:tabular-nums; }
+.bl-import-preview { min-width:0; max-height:300px; overflow:auto; border:1px solid var(--border); border-radius:9px; }
+.bl-import-preview table { min-width:360px; table-layout:fixed; font-size:13px; }
+.bl-import-preview th { position:sticky; top:0; z-index:1; padding:10px 12px; color:var(--text-2); font-size:12px; letter-spacing:0; text-transform:none; }
+.bl-import-preview td { padding:9px 12px; overflow-wrap:anywhere; }
+.bl-import-preview th:first-child,.bl-import-preview td:first-child { width:88px; font-variant-numeric:tabular-nums; }
+.bl-import-preview td:nth-child(2) { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; }
+.bl-import-preview th:last-child,.bl-import-preview td:last-child { width:136px; color:var(--text-2); font-size:12px; }
+.bl-import-preview td { vertical-align:top; }
+.bl-import-summary { flex:1; min-width:150px; font-size:12px; line-height:1.5; }
+.bl-import-empty { margin:0; padding:24px 16px; color:var(--text-2); font-size:13px; line-height:1.6; text-align:center; }
+.bl-import-error { margin:0; color:var(--negative); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.bl-import-error:empty { display:none; }
+.bl-import-dialog :is(.input,.select,textarea.input):focus { box-shadow:none; }
+.bl-import-dialog :is(button,input,select,textarea,summary,a):focus-visible,.bl-import-preview:focus-visible,.bl-items-toolbar a:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+@media(max-width:640px){
+  .bl-import-dialog { width:calc(100vw - 20px); max-height:calc(100dvh - 20px); border-radius:12px; }
+  .bl-import-dialog .bl-dialog-head,.bl-import-dialog .bl-dialog-body,.bl-import-dialog .bl-dialog-foot { padding:14px; }
+  .bl-import-controls { grid-template-columns:minmax(0,1fr); }
+  .bl-import-stats { gap:7px; }
+  .bl-import-stats > div { padding:9px; }
+  .bl-import-stats b,.bl-import-stats strong { font-size:18px; }
+  .bl-items-toolbar { align-items:flex-start; }
+  .bl-items-toolbar > div { gap:8px; }
+}

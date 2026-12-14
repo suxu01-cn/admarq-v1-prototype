@@ -43,7 +43,12 @@
   var resendSeconds = 0;
 
   // 已登录则直接进入控制台
-  if(localStorage.getItem(SKEY)&&!inviteFromUrl){ location.replace(cfg.target); return; }
+  const signedInAccount=localStorage.getItem(SKEY);
+  const dspSecurity=signedInAccount&&role==='dsp'?window.DspSecurity?.read(signedInAccount):null;
+  const requiresSessionProof=dspSecurity?.enabled||dspSecurity?.password;
+  if(signedInAccount&&!inviteFromUrl&&(!requiresSessionProof||window.DspSecurity.sessionValid(signedInAccount))){
+    location.replace(cfg.target);return;
+  }
 
   /* ---------- 渲染品牌侧 ---------- */
   document.title = 'Admarq · ' + cfg.label + '登录';
@@ -57,10 +62,8 @@
   }
   var check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   document.getElementById('brandList').innerHTML = cfg.list.map(function(t){ return '<li>'+check+t+'</li>'; }).join('');
-  if(role!=='dsp'){
-    document.getElementById('rgTermsLabel').innerHTML='<input type="checkbox" id="rg-terms"> <span>我已阅读并同意 <button type="button" class="link">《服务条款》</button>和 <button type="button" class="link">《隐私政策》</button></span>';
-    document.getElementById('rgPrivacyLabel').remove();
-  }
+  document.getElementById('rg-privacy-field').hidden=role!=='dsp';
+  if(role!=='dsp') document.getElementById('rg-terms-copy').innerHTML='我已阅读并同意 <button type="button" class="link">《服务条款》</button>和 <button type="button" class="link">《隐私政策》</button>';
   if(role==='ssp'){
     document.getElementById('registerKicker').textContent='发布商入驻';
     document.getElementById('registerTitle').textContent='创建发布商账户';
@@ -82,7 +85,6 @@
   function saveUsers(u){ localStorage.setItem(UKEY, JSON.stringify(u)); }
   function inviteRecord(code){
     if(!code)return null;
-    const resolved=window.DspInvites?.resolve(code);if(resolved)return resolved;
     var normalized=code.trim().toUpperCase(),state,registry,record;
     try{state=JSON.parse(localStorage.getItem('ht-dsp')||'null');record=(state&&state.advertiserMemberships||[]).find(function(item){return String(item.inviteCode||'').toUpperCase()===normalized;});}catch(error){}
     if(record)return record;
@@ -93,7 +95,6 @@
   }
   function attachAdvertiserInvite(acct,code){
     var record=inviteRecord(code);if(!record)return false;
-    if(record.ownerEmail&&String(record.ownerEmail).trim().toLowerCase()===String(acct).trim().toLowerCase())return true;
     try{
       var state=JSON.parse(localStorage.getItem('ht-dsp')||'null')||{},requests=state.memberJoinRequests=state.memberJoinRequests||[];
       var existing=requests.find(function(item){return String(item.email||item.account||'').toLowerCase()===String(acct).toLowerCase()&&item.advertiserId===record.id&&item.status!=='rejected';});
@@ -103,7 +104,25 @@
       return true;
     }catch(error){return false;}
   }
-  function enter(acct){ if(role==='dsp')attachAdvertiserInvite(acct,(document.getElementById('rg-invite-code')?.value||inviteFromUrl||'').trim()); localStorage.setItem(SKEY, acct); location.replace(cfg.target); }
+  function enter(acct){
+    if(role==='dsp'){
+      acct=acct.toLowerCase();
+      attachAdvertiserInvite(acct,(document.getElementById('rg-invite-code')?.value||inviteFromUrl||'').trim());
+      const activeKey='admarq-v11-active-dsp-login';
+      const snapshotKey=account=>'admarq-v11-dsp-snapshot:'+account;
+      const previous=localStorage.getItem(activeKey);
+      if(previous&&previous!==acct){
+        const active=localStorage.getItem('ht-dsp');
+        if(active)localStorage.setItem(snapshotKey(previous),active);
+        const saved=localStorage.getItem(snapshotKey(acct));
+        if(saved)localStorage.setItem('ht-dsp',saved);
+        else localStorage.removeItem('ht-dsp');
+      }
+      localStorage.setItem(activeKey,acct);
+    }
+    localStorage.setItem(SKEY,acct);
+    location.replace(cfg.target);
+  }
   function maskEmail(email){
     var parts=email.split('@'), name=parts[0]||'', domain=parts[1]||'';
     return (name.slice(0,2)||'*')+'***'+(name.length>2?name.slice(-1):'')+'@'+domain;
@@ -145,7 +164,9 @@
   function updateLoginCode(){
     var box=document.getElementById('li-google-field'), input=document.getElementById('li-google-code');
     if(!box || !input) return false;
-    var a=val('li-acct'), enabled=role==='dsp' && !!window.DspSecurity && !!DspSecurity.read(a).enabled;
+    var a=val('li-acct').toLowerCase(), security=role==='dsp'&&window.DspSecurity?DspSecurity.read(a):null;
+    var enabled=!!security?.enabled;
+    document.getElementById('li-google-hint').textContent=security?.demoEnrollment?'演示模式：输入任意 6 位数字即可登录':'请输入身份验证器当前显示的 6 位动态验证码';
     if(codeAccount!==a || !enabled) input.value='';
     codeAccount=a;box.hidden=!enabled;input.disabled=!enabled;input.required=enabled;
     return enabled;
@@ -194,6 +215,7 @@
       var a = val('li-acct'), p = val('li-pwd');
       if(!a || !p){ setErr('li-err','请输入账号和密码'); return; }
       if(role==='dsp'){
+        a=a.toLowerCase();
         if(loginBusy)return;
         try{
           if(!window.DspSecurity)throw Error('安全组件加载失败，请刷新后重试');

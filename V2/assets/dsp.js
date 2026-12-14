@@ -249,11 +249,12 @@ const NAV = [
   ]},
   {group:'对接管理', items:[{id:'endpoints',label:'流量管理',ico:I.trafficNetwork,sub:'SSP 连接与流量接入配置'}]},
   {group:'分析', items:[
+    {id:'analysis', label:'分析报表', ico:I.report, sub:'查询投放表现与转化数据'},
     {id:'report', label:'数据报表', ico:I.report, sub:'投放表现分析'},
   ]},
   {group:'账户', items:[
     {id:'billing', label:'财务账单', ico:I.wallet, sub:'余额、充值、退款与流水'},
-    {id:'settings', label:'账户设置', ico:I.cog, sub:'资料、转化追踪与安全'},
+    {id:'settings', label:'账户设置', ico:I.cog, sub:'资料、权限与安全'},
   ]},
 ];
 
@@ -308,7 +309,7 @@ const App = {
   },
 
   init(){
-    this.load();this.ensureAccountDemoProfile();this.syncRegistrationProfile();this.ensureDashboardTodoDemos();this.syncOpsRefunds(false);if(window.Branding)Branding.apply(DB.profile);this.renderNav();this.go('dash');document.getElementById('balTop').textContent=fmtMoney(DB.balance);this.syncBell();this.syncTodoButton();
+    this.load();this.ensureAccountDemoProfile();this.syncRegistrationProfile();this.ensureDashboardTodoDemos();this.syncOpsRefunds(false);if(window.Branding)Branding.apply(DB.profile);this.renderNav();this.go('dash');document.getElementById('balTop').textContent=fmtMoney(this.availableDeliveryBalance());this.syncBell();this.syncTodoButton();
     window.addEventListener('storage',event=>{if(!event.newValue)return;try{if(event.key==='ht-dsp')this.applyExternalDspState(JSON.parse(event.newValue),false);else if(event.key==='ht-admin'&&this.syncOpsRefunds()){if(this.cur==='billing')this.renderBilling();}}catch(error){}});
     window.addEventListener('focus',()=>{this.syncExternalDspState();if(this.syncOpsRefunds()&&this.cur==='billing')this.renderBilling();});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')this.syncExternalDspState();});
@@ -316,12 +317,12 @@ const App = {
   dspAuditState(rows){return JSON.stringify((rows||[]).map(item=>[item.id,item.status,item.auditStatus,item.changeStatus,item.rejectReason,item.reviewedAt,item.pendingVersion?.status,item.pendingVersion?.rejectReason]));},
   applyExternalDspState(next,refreshCampaigns=true){
     if(!next||next.__v!==10)return false;
-    const billingChanged=JSON.stringify([DB.recharges,DB.refunds,DB.txns,DB.balance,DB.bonusBalance])!==JSON.stringify([next.recharges,next.refunds,next.txns,next.balance,next.bonusBalance]),identityChanged=JSON.stringify([DB.profile?.account,DB.activeAdvertiserId,DB.advertiserMemberships])!==JSON.stringify([next.profile?.account,next.activeAdvertiserId,next.advertiserMemberships]),auditChanged=this.dspAuditState(DB.creatives)!==this.dspAuditState(next.creatives),rtaChanged=JSON.stringify([DB.rta,DB.rtaManagedByOps,DB.rtaAdvertiserId])!==JSON.stringify([next.rta,next.rtaManagedByOps,next.rtaAdvertiserId]),deliveryChanged=JSON.stringify([DB.campaigns,DB.adGroups,DB.creatives,DB.assetFiles])!==JSON.stringify([next.campaigns,next.adGroups,next.creatives,next.assetFiles]);
-    if(!billingChanged&&!identityChanged&&!auditChanged&&!rtaChanged&&!deliveryChanged)return false;
-    Object.assign(DB,next);this.retainWireBilling();document.getElementById('balTop').textContent=fmtMoney(DB.balance);this.syncBell();this.syncTodoButton();
-    if(refreshCampaigns&&(auditChanged||rtaChanged||deliveryChanged)&&window.CampaignApp&&document.body.classList.contains('campaign-module')&&['plans','campdetail','groupdetail','newplan','newgroup'].includes(CampaignApp.cur)&&!CampaignApp.ufInitialDirty)CampaignApp.go(CampaignApp.cur);
+    const billingChanged=JSON.stringify([DB.recharges,DB.refunds,DB.txns,DB.balance,DB.bonusBalance])!==JSON.stringify([next.recharges,next.refunds,next.txns,next.balance,next.bonusBalance]),identityChanged=JSON.stringify([DB.profile?.account,DB.activeAdvertiserId,DB.advertiserMemberships])!==JSON.stringify([next.profile?.account,next.activeAdvertiserId,next.advertiserMemberships]),auditChanged=this.dspAuditState(DB.creatives)!==this.dspAuditState(next.creatives),deliveryChanged=JSON.stringify([DB.campaigns,DB.adGroups,DB.creatives,DB.assetFiles])!==JSON.stringify([next.campaigns,next.adGroups,next.creatives,next.assetFiles]);
+    if(!billingChanged&&!identityChanged&&!auditChanged&&!deliveryChanged)return false;
+    Object.assign(DB,next);this.retainWireBilling();document.getElementById('balTop').textContent=fmtMoney(this.availableDeliveryBalance());this.syncBell();this.syncTodoButton();
+    if(refreshCampaigns&&(auditChanged||deliveryChanged)&&window.CampaignApp&&document.body.classList.contains('campaign-module')&&['plans','campdetail','groupdetail','newplan','newgroup'].includes(CampaignApp.cur)&&!CampaignApp.ufInitialDirty)CampaignApp.go(CampaignApp.cur);
     else if(this.cur==='billing')this.renderBilling();else if(['settings','verification','dash'].includes(this.cur))this.go(this.cur);
-    if(auditChanged)this.toast('广告创意审核状态已更新');else if(billingChanged)this.toast('财务账单审核状态已更新');else if(identityChanged)this.toast(DB.profile?.account?.identityVerified?'身份认证已通过':'身份认证状态已更新');else if(rtaChanged)this.toast(DB.rta?.enabled?'RTA 接入已开启':'RTA 接入已关闭');
+    if(auditChanged)this.toast('广告创意审核状态已更新');else if(billingChanged)this.toast('财务账单审核状态已更新');else if(identityChanged)this.toast(DB.profile?.account?.identityVerified?'身份认证已通过':'身份认证状态已更新');
     return true;
   },
   syncExternalDspState(){try{return this.applyExternalDspState(JSON.parse(localStorage.getItem('ht-dsp')||'null'),true);}catch(error){return false;}},
@@ -337,11 +338,17 @@ const App = {
   syncOpsRefunds(persist=true){
     try{
       const ops=JSON.parse(localStorage.getItem('ht-admin')||'null');if(!ops?.refunds)return false;
-      const session=localStorage.getItem('54ads_session_dsp'),account=DB.profile?.account||{},company=(account.companyName||DB.profile?.company||'').trim().toLowerCase(),accounts=[...(ops.tenants||[]).filter(t=>t.type==='dsp'),...(ops.advertisers||[])],linkedIds=new Set(),currentIds=new Set((DB.refunds||[]).map(r=>r.id));
-      [account.advertiserId,account.tenantId,localStorage.getItem('admarq-active-dsp-advertiser')].filter(Boolean).forEach(id=>{if(accounts.some(item=>item.id===id))linkedIds.add(id);});
-      accounts.forEach(item=>{const names=[item.org,item.name,item.legalName].filter(Boolean).map(value=>String(value).trim().toLowerCase());if((session&&item.user===session)||(account.email&&item.email===account.email)||(company&&names.includes(company)))linkedIds.add(item.id);});
-      if(!linkedIds.size&&!currentIds.size)return false;
-      const next=ops.refunds.filter(r=>(linkedIds.has(r.advertiserId)||currentIds.has(r.id))&&(['approved','completed'].includes(r.status)||r.id==='RF-26093001')).map(r=>({id:r.id,advertiserId:r.advertiserId||'',advertiser:r.advertiser||'',date:r.time,amount:Number(r.amount)||0,currency:r.currency||'USD',method:'Wire Transfer',status:'completed',reason:r.reason||'',note:r.note||'',accountName:r.accountName||'',bankName:r.bankName||'',bankCountry:r.bankCountry||'',bankAddress:r.bankAddress||'',iban:r.iban||'',swift:r.swift||'',reviewer:r.reviewer||'Amy · 财务',reviewTime:r.reviewedAt||'2026-09-30 16:05',reviewOpinion:r.reviewOpinion||'退款审核已通过，款项已完成退回',bankReference:r.bankReference||''})).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+      const linkedIds=new Set((ops.tenants||[]).filter(row=>row.type==='dsp'&&window.V1Workflow.keyMatch(row,DB)).map(row=>row.id));
+      for(const advertiser of ops.advertisers||[])if(linkedIds.has(advertiser.tenantId)||window.V1Workflow.keyMatch(advertiser,DB))linkedIds.add(advertiser.id);
+      const next=ops.refunds.filter(row=>linkedIds.has(row.advertiserId)).map(row=>({
+        id:row.id,advertiserId:row.advertiserId,advertiser:row.advertiser||'',date:row.time,
+        amount:Number(row.amount)||0,currency:row.currency||'USD',method:'Wire Transfer',
+        status:row.status==='approved'?'completed':row.status,reason:row.reason||'',note:row.note||'',
+        accountName:row.accountName||'',bankName:row.bankName||'',bankCountry:row.bankCountry||'',
+        bankAddress:row.bankAddress||'',iban:row.iban||'',swift:row.swift||'',
+        reviewer:row.reviewer||'',reviewTime:row.reviewedAt||'—',
+        reviewOpinion:row.reviewOpinion||'',bankReference:row.bankReference||''
+      })).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
       if(JSON.stringify(DB.refunds||[])===JSON.stringify(next))return false;DB.refunds=next;if(persist)this.save();return true;
     }catch(error){return false;}
   },
@@ -453,6 +460,7 @@ const App = {
   },
 
   go(id){
+    if(id==='trafficlists'){this.setTab='trafficlists';id='settings';}
     if(id==='verification'&&!this.advertiserAccessState().ready){
       this.openAdvertiserAccess(true);
       return;
@@ -502,11 +510,15 @@ const App = {
     mask.onclick = e => { if(e.target===mask && !App._uploading) App.closeModal(); };
   },
   closeModal(){ document.getElementById('modalMask').classList.remove('open'); },
+  availableDeliveryBalance(){
+    const frozen=(DB.refunds||[]).filter(r=>r.status==='pending_review').reduce((total,r)=>total+Number(r.amount||0),0);
+    return Math.max(0,Number(DB.balance||0)-frozen);
+  },
   deliveryAccessState(){
     const account=DB.profile?.account||{};
     const advertiser=this.advertiserAccessState().hasMembership;
     const identity=account.identityVerified===true&&account.verificationType!=='individual';
-    const balance=Number.isFinite(Number(DB.balance))&&Number(DB.balance)>0;
+    const balance=this.availableDeliveryBalance()>0;
     const agreement=account.accessAgreement?.status==='signed';
     return {advertiser,identity,balance,agreement,ready:advertiser&&identity&&balance&&agreement};
   },
@@ -669,10 +681,9 @@ const App = {
   },
   ensureAdvertiserInvite(membership){
     if(!membership.inviteCode)membership.inviteCode='INV-'+String(membership.id||Date.now()).replace(/^ADV-/,'')+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
-    window.DspInvites?.register(membership);
     const inviteUrl=new URL('login.html',location.href);inviteUrl.searchParams.set('app','dsp');inviteUrl.searchParams.set('invite',membership.inviteCode);inviteUrl.searchParams.set('advertiserId',membership.id);inviteUrl.searchParams.set('advertiserName',membership.name);
     membership.inviteLink=inviteUrl.href;
-    try{const registry=JSON.parse(localStorage.getItem('admarq-dsp-invites')||'{}');registry[membership.inviteCode]={id:membership.id,name:membership.name,country:membership.country||'',business:membership.business||'',status:membership.status,ownerEmail:membership.ownerEmail||''};localStorage.setItem('admarq-dsp-invites',JSON.stringify(registry));}catch(error){}
+    try{const registry=JSON.parse(localStorage.getItem('admarq-dsp-invites')||'{}');registry[membership.inviteCode]={id:membership.id,name:membership.name,country:membership.country||'',business:membership.business||'',status:membership.status};localStorage.setItem('admarq-dsp-invites',JSON.stringify(registry));}catch(error){}
     return membership;
   },
   showAdvertiserInvite(membership,created=false){
@@ -694,10 +705,10 @@ const App = {
     if(!this.validateRequired([[name,'广告主名称']]))return;
     DB.advertiserMemberships=DB.advertiserMemberships||[];
     if(DB.advertiserMemberships.some(item=>item.name===name.value.trim())){this.toast('该广告主已存在','warn');return;}
-    const membership=this.ensureAdvertiserInvite({id:'ADV-'+String(Date.now()).slice(-6),name:name.value.trim(),country:account.country||'',business:account.businessType||'',role:'管理员',ownerEmail:String(localStorage.getItem('54ads_session_dsp')||account.email||'').trim().toLowerCase(),status:'pending_verification',created:'2026-10-10'});
+    const membership=this.ensureAdvertiserInvite({id:'ADV-'+String(Date.now()).slice(-6),name:name.value.trim(),country:account.country||'',business:account.businessType||'',role:'管理员',status:'pending_verification',created:'2026-10-10'});
     DB.advertiserMemberships.unshift(membership);DB.activeAdvertiserId=membership.id;
     Object.assign(account,{advertiserJoinStatus:'approved',pendingAdvertiserId:membership.id,pendingAdvertiserName:membership.name,advertiserJoinReason:''});
-    try{const users=JSON.parse(localStorage.getItem('54ads_users_dsp')||'{}'),key=String(account.email||localStorage.getItem('54ads_session_dsp')||'').toLowerCase();if(users[key]){Object.assign(users[key],{advertiserJoinStatus:'approved',advertiserId:membership.id,advertiserName:membership.name,advertiserJoinReason:'',advertiserOwner:true});localStorage.setItem('54ads_users_dsp',JSON.stringify(users));}}catch{}
+    try{const users=JSON.parse(localStorage.getItem('54ads_users_dsp')||'{}'),key=String(account.email||localStorage.getItem('54ads_session_dsp')||'').toLowerCase();if(users[key]){Object.assign(users[key],{advertiserJoinStatus:'approved',advertiserId:membership.id,advertiserName:membership.name,advertiserJoinReason:''});localStorage.setItem('54ads_users_dsp',JSON.stringify(users));}}catch{}
     this.save();if(this.cur==='settings')this.renderSetTab('basic');this.showAdvertiserInvite(membership,true);
   },
   openBindAdvertiser(){
@@ -708,7 +719,7 @@ const App = {
     if(!this.validateRequired([[code,'邀请码']]))return;
     DB.memberJoinRequests=DB.memberJoinRequests||[];
     const raw=code.value.trim(),normalized=raw.toUpperCase(),account=DB.profile?.account||{};
-    let target=window.DspInvites?.resolve(raw,DB)||(DB.advertiserMemberships||[]).find(item=>String(item.inviteCode||'').toUpperCase()===normalized);
+    let target=(DB.advertiserMemberships||[]).find(item=>String(item.inviteCode||'').toUpperCase()===normalized);
     if(!target){try{const registry=JSON.parse(localStorage.getItem('admarq-dsp-invites')||'{}');target=registry[raw]||registry[normalized]||Object.entries(registry).find(([invite])=>invite.toUpperCase()===normalized)?.[1]||null;}catch(error){}}
     if(!target?.id){this.toast('邀请码无效，请检查后重试','warn');code.focus();return;}
     const email=account.email||localStorage.getItem('54ads_session_dsp')||'当前账号',advertiserId=target.id,advertiserName=target.name||'待确认的广告主';
@@ -1148,12 +1159,11 @@ const App = {
     return `
     <div class="page-head"><div><h1>数据报表</h1><p>查看账户整体投放表现 · UTC</p></div></div>
     <div class="card report-plan-filters report-top-filters">
-      <div class="field"><label>开始日期</label><input class="input" type="date" id="repPlanStart" value="${range.start}"></div>
-      <div class="field"><label>结束日期</label><input class="input" type="date" id="repPlanEnd" value="${range.end}"></div>
-      <button class="btn btn-subtle" onclick="App.applyPlanReportDates()">应用日期</button>
-      <div class="field"><label>计划</label><select class="select" id="repPlanFilter" onchange="App.setPlanReportFilter('plan',this.value)"><option value="">全部计划</option>${plans.map(c=>`<option value="${c.id}">${c.name}${c.status==='archived'?'（已归档）':''}</option>`).join('')}</select></div>
-      <div class="field"><label>归档范围</label><select class="select" id="repArchiveFilter" onchange="App.setPlanReportFilter('archive',this.value)"><option value="all">全部（含归档）</option><option value="current">仅未归档</option><option value="archived">仅已归档</option></select></div>
-      <div class="segment" id="repRangeTabs">
+      <div class="field report-plan-field"><label for="repPlanFilter">计划</label><select class="select" id="repPlanFilter" onchange="App.setPlanReportFilter('plan',this.value)"><option value="">全部计划</option>${plans.map(c=>`<option value="${c.id}">${c.name}${c.status==='archived'?'（已归档）':''}</option>`).join('')}</select></div>
+      <div class="field report-archive-field"><label for="repArchiveFilter">归档范围</label><select class="select" id="repArchiveFilter" onchange="App.setPlanReportFilter('archive',this.value)"><option value="all">全部（含归档）</option><option value="current">仅未归档</option><option value="archived">仅已归档</option></select></div>
+      <div class="field report-date-field"><label for="repPlanStart">开始日期</label><input class="input" type="date" id="repPlanStart" value="${range.start}" onchange="App.applyPlanReportDates()"></div>
+      <div class="field report-date-field"><label for="repPlanEnd">结束日期</label><input class="input" type="date" id="repPlanEnd" value="${range.end}" onchange="App.applyPlanReportDates()"></div>
+      <div class="segment" id="repRangeTabs" role="group" aria-label="快捷日期范围">
         <button class="active" onclick="App.setRepRange(this,7)">近 7 天</button>
         <button onclick="App.setRepRange(this,14)">近 14 天</button>
         <button onclick="App.setRepRange(this,30)">近 30 天</button>
@@ -1343,11 +1353,11 @@ const App = {
   },
   applyPlanReportDates(){
     const start=document.getElementById('repPlanStart')?.value,end=document.getElementById('repPlanEnd')?.value;
-    if(!start||!end){this.toast('请选择完整的开始和结束日期','warn');return;}
+    if(!start||!end)return;
     if(start>end){this.toast('开始日期不能晚于结束日期','warn');return;}
     const days=Math.round((new Date(end+'T00:00:00Z')-new Date(start+'T00:00:00Z'))/86400000)+1;
     if(days>180){this.toast('单次查询范围最多为 180 天','warn');return;}
-    this.repTableStart=start;this.repTableEnd=end;this.renderSimpleReportTable();this.toast('广告计划表现日期已更新');
+    this.repTableStart=start;this.repTableEnd=end;this.renderSimpleReportTable();
   },
   renderSimpleReportTable(){
     const rows=this.repAnalysisRows(),meta=this.repAnalysisMeta(),sortBtn=(field,label)=>`<button class="link-btn" style="font:inherit;color:inherit" onclick="App.sortSimpleReport('${field}')">${label}${this.repSort===field?(this.repSortDirection==='asc'?' ↑':' ↓'):''}</button>`,html=rows.map(row=>{
@@ -1381,7 +1391,7 @@ const App = {
     <div class="grid cols-3" style="margin-bottom:18px">
       <div class="card kpi" style="background:linear-gradient(135deg,var(--accent),var(--accent-strong));color:#fff;border:none">
         <div class="kpi-label" style="color:rgba(255,255,255,.8)">账户余额</div>
-        <div class="kpi-val" style="margin-top:6px">${fmtMoney(DB.balance)}</div>
+        <div class="kpi-val" style="margin-top:6px">${fmtMoney(this.availableDeliveryBalance())}</div>
         <div class="kpi-foot" style="color:rgba(255,255,255,.8)"><span>可用于投放的余额</span></div>
       </div>
       <div class="card kpi"><div class="kpi-label">本月消耗</div><div class="kpi-val" style="margin-top:6px">$6,120.60</div><div class="kpi-foot"><span>预算利用率 76%</span></div></div>
@@ -1416,7 +1426,8 @@ const App = {
     const normStatus=s=>['approved','completed'].includes(s)?'approved':['pending','pending_review'].includes(s)?'pending':'rejected';
     const badge=s=>normStatus(s)==='approved'?'<span class="badge green">已完成</span>':normStatus(s)==='pending'?'<span class="badge amber">处理中</span>':'<span class="badge red">已驳回</span>';
     const rechargeRows=this.v1ManualRechargeRows().map(r=>({kind:'recharge',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'手动充值',raw:r}));
-    const refundRows=[];
+    rechargeRows.push(...(DB.recharges||[]).filter(r=>/wire|电汇/i.test(r.method||'')).map(r=>({kind:'recharge',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'Wire Transfer',raw:r})));
+    const refundRows=(DB.refunds||[]).filter(r=>['pending_review','approved','completed'].includes(r.status)).map(r=>({kind:'refund',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'Wire Transfer',raw:r}));
     const rows=[...rechargeRows,...refundRows].filter(r=>!typeF||r.kind===typeF).filter(r=>!stF||normStatus(r.status)===stF).filter(r=>!kw||String(r.id).toLowerCase().includes(kw)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(row=>{
       if(row.kind==='refund')return `<tr><td class="mono cell-main">${row.id}</td><td><span class="badge amber">退款</span></td><td><div class="cell-main">${row.method}</div></td><td class="num cell-main" style="color:var(--negative)">-${fmtMoney(row.amount)}</td><td class="mono cell-sub">${row.date||'—'}</td><td>${badge(row.status)}</td><td class="act"><button class="btn btn-subtle btn-sm" onclick="App.viewRefundBill('${row.id}')">${svg(I.eye)}详情</button></td></tr>`;
       if(row.raw.paymentMethod==='manual'){const r=row.raw,total=Number(r.amount||0)+Number(r.bonusAmount||0);return `<tr><td class="mono cell-main">${this.accountEsc(r.id)}</td><td><span class="badge blue">充值</span></td><td><div class="cell-main">手动充值</div></td><td class="num cell-main" style="color:var(--positive)">+${fmtMoney(total)}</td><td class="mono cell-sub">${this.accountEsc(r.date||'—')}</td><td>${badge(r.status)}</td><td class="act"><div class="t-actions"><button class="btn btn-subtle btn-sm" onclick="App.viewManualRecharge('${this.accountEsc(r.id)}')">${svg(I.eye)}详情</button></div></td></tr>`;}
@@ -1470,15 +1481,21 @@ const App = {
       </div>
       <div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">取消</button><button class="btn btn-primary" onclick="App.confirmShot('${r.id}')">${svg(I.check)}确认上传</button></div>`);
   },
-  previewBillingShot(input){
+  async previewBillingShot(input){
     const file=input.files?.[0]; if(!file) return;
     if(!/^image\/(jpeg|png)$/.test(file.type)){ this.toast('仅支持 JPG / PNG 图片','info'); input.value=''; return; }
     if(file.size>10*1024*1024){ this.toast('截图大小不能超过 10 MB','info'); input.value=''; return; }
     const box=document.getElementById('billShotPreview');
+    this.pendingBillShot=null;
+    const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const png=[137,80,78,71,13,10,26,10];
+    const valid=file.type==='image/png'?png.every((value,index)=>signature[index]===value):signature[0]===255&&signature[1]===216&&signature[2]===255;
+    if(!valid){this.toast('文件内容与图片格式不一致','warn');input.value='';return;}
+    if(!box?.isConnected||input.files?.[0]!==file)return;
     const reader=new FileReader();
     reader.onload=()=>{
       if(!box?.isConnected || document.getElementById('billShotFile')!==input) return;
-      this.pendingBillShot={name:file.name,data:reader.result};
+      this.pendingBillShot=file;
       document.getElementById('billShotDrop').style.display='none';
       box.style.display='block';
       box.innerHTML=`<div class="card" style="overflow:hidden;margin:0"><div style="padding:16px;background:var(--surface-2)"><img src="${reader.result}" alt="付款截图" style="display:block;width:100%;max-height:280px;object-fit:contain;border-radius:8px"></div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px"><div style="flex:1;min-width:0"><div class="cell-main" style="overflow-wrap:anywhere">${this.accountEsc(file.name)}</div><div class="cell-sub" style="margin-top:4px">已选择 · ${file.size<1024*1024?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1024/1024).toFixed(1)+' MB'} · 确认后提交审核</div></div><button type="button" class="btn btn-subtle btn-sm" onclick="document.getElementById('billShotFile').click()" style="flex-shrink:0">${svg(I.upload)}重新上传</button></div></div>`;
@@ -1487,18 +1504,34 @@ const App = {
     reader.onerror=()=>{ if(input.isConnected){input.value='';this.toast('图片读取失败，请重新选择','info');} };
     reader.readAsDataURL(file);
   },
-  confirmShot(id){
+  async confirmShot(id){
     const r = DB.recharges.find(x=>x.id===id); if(!r) return;
     if(!this.pendingBillShot){ this.toast('请先选择付款截图','info'); return; }
     try{const latest=JSON.parse(localStorage.getItem('ht-dsp')||'null')?.recharges?.find(x=>x.id===id);if(latest?.status==='approved'||latest?.balanceCredited){this.toast('该账单已完成审核，无需再次上传','info');return;}}catch(e){}
     if(r.status==='approved'||r.balanceCredited)return;
-    r.submissionId=crypto.randomUUID();
-    r.shot = this.pendingBillShot.name;
-    r.shotData = this.pendingBillShot.data;
-    const wasRejected=r.status==='rejected';
-    r.status='pending';
-    r.reviewOpinion=wasRejected?'付款凭证已重新提交，等待平台审核':'付款凭证已提交，等待平台审核';
-    r.reviewTime='—';
+    const file=this.pendingBillShot;
+    if(this.savingBillShot)return;
+    this.savingBillShot=true;
+    let fileId;
+    try{fileId=await FilePreviews.put(file);}
+    catch(error){this.toast('凭证保存失败，请重试','warn');return;}
+    finally{this.savingBillShot=false;}
+    if(this.pendingBillShot!==file||!document.getElementById('modalMask')?.classList.contains('open'))return;
+    this.syncExternalDspState(false);
+    const current=DB.recharges.find(item=>item.id===id);
+    if(current!==r&&(current?.status==='approved'||current?.balanceCredited||!current)){
+      this.toast('该账单状态已更新，请重新打开','info');return;
+    }
+    const order=current||r;
+    order.submissionId=crypto.randomUUID();
+    order.shot=file.name;
+    order.shotFileId=fileId;
+    order.shotMime=file.type;
+    delete order.shotData;
+    const wasRejected=order.status==='rejected';
+    order.status='pending';
+    order.reviewOpinion=wasRejected?'付款凭证已重新提交，等待平台审核':'付款凭证已提交，等待平台审核';
+    order.reviewTime='—';
     this.pendingBillShot=null;
     this.save(); this.closeModal(); this.go('billing'); this.toast('付款截图已上传');
   },
@@ -1532,6 +1565,7 @@ const App = {
   },
   previewBillShot(id){
     const r=DB.recharges.find(x=>x.id===id); if(!r||!r.shot) return;
+    if(r.shotFileId)return FilePreviews.preview({fileId:r.shotFileId,name:r.shot,type:r.shotMime});
     const esc=v=>this.accountEsc(v||'—');
     const preview=r.shotData
       ? `<img src="${r.shotData}" alt="${esc(r.shot)}" style="display:block;width:100%;max-height:520px;object-fit:contain;border-radius:12px;background:var(--surface-2)">`
@@ -1603,7 +1637,7 @@ const App = {
     const raw=document.getElementById('depAmt')?.value.trim()||'',v=Number(raw),wire=this.depositChannel('wire')||{},min=Number(wire.minAmount)||100;
     if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||!Number.isFinite(v)||v<min){this.toast('请输入有效充值金额，最低 '+this.wireMoney(min)+'，最多两位小数','info');return;}
     this.depositMethod='wire';
-    const id='RC-'+Date.now(),bankSnapshot={accountName:wire.accountName||'54Ads Cyprus Ltd',bankName:wire.bankName||'Bank of Cyprus Public Company Ltd',bankAddress:wire.bankAddress||'',iban:wire.iban||'CY17 0020 0195 0000 0001 2345 67',swift:wire.swift||'BCYPCY2N',bankCountry:wire.bankCountry||'Cyprus',currency:wire.currency||'USD',referenceRule:wire.referenceRule||'请填写充值订单号作为付款附言'};
+    const id='RC-'+Date.now(),bankSnapshot={accountName:wire.accountName||'Admarq Demo Beneficiary',bankName:wire.bankName||'Demo Bank',bankAddress:wire.bankAddress||'',iban:wire.iban||'DEMO-ACCOUNT',swift:wire.swift||'DEMOXX00',bankCountry:wire.bankCountry||'Cyprus',currency:wire.currency||'USD'};
     DB.recharges.unshift({id,date:new Date().toLocaleString('sv-SE').slice(0,16),amount:v,currency:bankSnapshot.currency,method:'Wire Transfer',network:'SWIFT',status:'pending',shot:'',bankSnapshot,reviewOpinion:'电汇付款单已生成，请完成汇款并上传付款凭证',reviewTime:'—'});
     this.save();this.depositResult={processing:true,title:'电汇付款单已生成',text:'付款单 '+id+' 已生成。请在财务账单中下载付款单，按收款信息汇款并上传付款凭证；到账与核验通常需要 '+(wire.arrival||'5–7 个工作日')+'。'};this.go('depositResult');
   },
@@ -1640,7 +1674,7 @@ const App = {
     if((this.verificationStep||1)===4) return this.pendingAccessAgreementView(A,e);
     if((this.verificationStep||1)===3) return this.companyVerificationReviewView(A,e);
     if((this.verificationStep||1)===2){
-      return this.identityMaterialVersionToolbar()+this.identityMaterialAssistanceView(A);
+      return `<div class="identity-material-toolbar"><div><h2>认证材料</h2><p>联系运营人员协助提交认证材料</p></div></div>`+this.identityMaterialAssistanceView(A);
     }
     return `    <div class="card">
       <div class="card-head"><h3>公司基本信息</h3><div class="spacer"></div><span class="cell-sub">已从账户基本信息自动带入</span></div>
@@ -1675,7 +1709,7 @@ const App = {
     const submitted=!!A.verificationSubmittedAt||['review','rejected'].includes(A.verificationStatus),reviewing=A.verificationStatus==='review',rejected=A.verificationStatus==='rejected';
     const state=reviewing?['amber','审核中','认证资料已提交，工作人员正在审核。']:rejected?['red','已驳回','本次认证未通过，请根据审核意见修改后重新提交。']:['gray','待提交','请确认公司基本信息与认证材料完整无误后提交审核。'];
     const legacyAssistanceProgress='已选择 V2 人工协助，等待运营人员补充资料并审核',reviewMessage=A.verificationReviewReason===legacyAssistanceProgress?'等待运营人员补充资料并审核':A.verificationReviewReason||state[2];
-    return `<div class="card company-review-status"><div class="card-head"><div><h3>${submitted?'审核状态':'提交审核'}</h3><p class="cell-sub">${state[2]}</p></div><div class="spacer"></div><span class="badge ${state[0]}">${state[1]}</span></div><div class="card-pad"><div class="company-review-summary"><div><span>认证主体</span><b>${e(A.companyName)}</b></div><div><span>认证类型</span><b>公司认证</b></div><div><span>提交时间</span><b>${e(A.verificationSubmittedAt)}</b></div><div><span>申请编号</span><b class="mono">${e(A.verificationSubmissionId)}</b></div></div><div class="company-review-message"><b>${rejected?'审核意见':'当前进度'}</b><p>${e(reviewMessage)}</p></div><div class="company-review-compliance-list">${this.companyWhitelistContent()}${this.companySanctionsContent()}</div><div class="company-agreement-actions"><button type="button" class="btn btn-ghost" onclick="App.setVerificationStep(2)">${rejected?'返回修改材料':'查看认证材料'}</button><div class="spacer"></div>${reviewing?'':`<button type="button" class="btn btn-primary" onclick="App.submitCompanyVerification()">${rejected?'重新提交审核':'提交审核'}</button>`}</div></div></div>`;
+    return `<div class="card company-review-status"><div class="card-head"><div><h3>${submitted?'审核状态':'提交审核'}</h3><p class="cell-sub">${state[2]}</p></div><div class="spacer"></div><span class="badge ${state[0]}">${state[1]}</span></div><div class="card-pad"><div class="company-review-summary"><div><span>认证主体</span><b>${e(A.companyName)}</b></div><div><span>认证类型</span><b>公司认证</b></div><div><span>提交时间</span><b>${e(A.verificationSubmittedAt)}</b></div><div><span>申请编号</span><b class="mono">${e(A.verificationSubmissionId)}</b></div></div><div class="company-review-message"><b>${rejected?'审核意见':'当前进度'}</b><p>${e(reviewMessage)}</p></div><div class="company-agreement-actions"><button type="button" class="btn btn-ghost" onclick="App.setVerificationStep(2)">${rejected?'返回修改材料':'查看认证材料'}</button><div class="spacer"></div>${reviewing?'':`<button type="button" class="btn btn-primary" onclick="App.submitAssistedCompanyVerification()">${rejected?'重新提交审核':'提交审核'}</button>`}</div></div></div>`;
   },
   accessAgreementClass(A){
     const value=A?.clientClass||A?.accessAgreement?.version;return value==='A2'?'A2':'A1';
@@ -1823,11 +1857,11 @@ const App = {
     return `
     <div class="page-head"><div><h1>账户设置</h1><p>基本信息、角色权限、部门与账号管理</p></div></div>
     <div class="segment" id="setTabs" style="margin-bottom:18px">
-      ${[['basic','基本信息'],['roles','角色配置'],['directory','部门管理'],['accounts','账号配置'],['security','安全设置'],['logs','操作日志']].map((t,i)=>`<button class="${i===0?'active':''}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
+      ${[['basic','基本信息'],['roles','角色配置'],['directory','部门管理'],['accounts','账号配置'],['security','安全设置'],['trafficlists','黑白名单'],['logs','操作日志']].map(t=>`<button class="${(this.setTab||'basic')===t[0]?'active':''}" data-settings-tab="${t[0]}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
     </div>
     <div id="setContent"></div>`;
   },
-  after_settings(){ const tabs=['basic','roles','directory','accounts','security','logs'];this.setTab=tabs.includes(this.setTab)?this.setTab:'basic';this.renderSetTab(this.setTab); },
+  after_settings(){ const tabs=['basic','roles','directory','accounts','security','trafficlists','logs'];this.setTab=tabs.includes(this.setTab)?this.setTab:'basic';this.renderSetTab(this.setTab); },
   setSettingsTab(btn, tab){
     btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
@@ -1844,16 +1878,15 @@ const App = {
       tab==='directory' ? this.setView_directory() :
       tab==='accounts' ? this.setView_accounts() :
       tab==='security' ? this.setView_security() :
+      tab==='trafficlists' ? this.view_trafficlists({embedded:true}) :
       tab==='logs' ? this.setView_logs() :
       this.setView_basic();
+    document.querySelectorAll('#setTabs [data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===tab));
     if(tab==='accounts'&&this.accountPanel!=='review') this.renderAccounts();
+    if(tab==='trafficlists')this.after_trafficlists();
   },
-  viewVerifiedIdentity(){if(!DB.profile.account?.identityVerified)return;this.identityMaterialVersion='v1';this.verificationStep=1;this.go('verification');},
+  viewVerifiedIdentity(){if(!DB.profile.account?.identityVerified)return;this.verificationStep=1;this.go('verification');},
   viewIdentityStep(step){if(!DB.profile.account?.identityVerified||![1,2,3,4].includes(step))return;this.verificationStep=step;this.go('verification');},
-  setIdentityMaterialVersion(version){if(!DB.profile.account||!['v1','v2'].includes(version))return;this.identityMaterialVersion=version;this.verificationStep=2;this.go('verification');},
-  identityMaterialVersionToolbar(){
-    return `<div class="identity-material-toolbar"><div><h2>认证材料</h2><p>联系运营人员协助提交认证材料</p></div></div>`;
-  },
   identityMaterialAssistanceView(A){
     const e=v=>this.accountEsc(v||'—'),telegram='@AdmarqOps',email='operations@admarq.com';
     const reviewing=A.verificationStatus==='review',verified=A.identityVerified===true,label=verified?'身份已认证':reviewing?'已提交审核':A.verificationStatus==='rejected'?'重新提交资料审核':'提交资料审核';
@@ -1934,8 +1967,6 @@ const App = {
     const P = DB.profile;
     const A = P.account || {type:'company',firstName:'Victor',lastName:'Wang',email:'victor@mail.com',phone:'',country:'CY',businessType:'',contactType:'telegram',contactValue:''};
     const advertiser = this.advertiserAccessState();
-    const LANGS = [['zh-CN','简体中文'],['zh-TW','繁體中文'],['en','English'],['es','Español'],['id','Bahasa Indonesia'],['ru','Русский']];
-    const SKINS = ['#5b5bf0','#1f9d76','#2f6fed','#0ea5a3','#d99a00','#e0584b','#8b5cf6','#0f1b2d'];
     const COUNTRIES = [['CN','中国'],['US','美国'],['GB','英国'],['CY','塞浦路斯'],['DE','德国'],['FR','法国'],['ES','西班牙'],['BR','巴西'],['JP','日本'],['SG','新加坡'],['AE','阿联酋'],['OTHER','其他国家 / 地区']];
     const BUSINESSES = [['dating','约会'],['gaming','游戏'],['utilities','工具'],['streaming','流媒体'],['nutra','营养品'],['finance','金融'],['ecommerce','电商'],['other','其他']];
     const CONTACTS = [['telegram','Telegram'],['skype','Skype'],['whatsapp','WhatsApp']];
@@ -1973,34 +2004,6 @@ const App = {
         <div class="input-row"><div class="field"><label>州 / 省 <span class="req">*</span></label><input class="input" id="pfState" value="${e(A.state)}"></div><div class="field"><label>城市 <span class="req">*</span></label><input class="input" id="pfCity" value="${e(A.city)}"></div></div>
         <div class="input-row"><div class="field"><label>邮编 <span class="req">*</span></label><input class="input" id="pfPostalCode" value="${e(A.postalCode)}" autocomplete="postal-code"></div><div class="field"></div></div>
         <div class="flex"><button class="btn btn-primary" onclick="App.saveAccountProfile()">${svg(I.check)}保存主体信息</button><span class="cell-sub">关键主体信息变更后可能需要重新认证</span></div>
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:18px">
-      <div class="card-head"><h3>品牌与偏好</h3><div class="spacer"></div><span class="cell-sub">白标品牌配置</span></div>
-      <div class="card-pad">
-        <div class="input-row">
-          <div class="field"><label>公司名称</label><input class="input" id="bCompany" value="${P.company}"></div>
-          <div class="field"><label>语言</label><select class="select" id="bLang">${LANGS.map(l=>`<option value="${l[0]}" ${P.lang===l[0]?'selected':''}>${l[1]}</option>`).join('')}</select></div>
-        </div>
-        <div class="field"><label>Logo 上传</label>
-          <div class="logo-up">
-            <div class="logo-preview" id="bLogoPrev">${P.logo?`<img src="${P.logo}" alt="logo">`:'54'}</div>
-            <div>
-              <input type="file" id="bLogoFile" accept="image/*" style="display:none" onchange="App.uploadLogo(this)"><button type="button" class="btn btn-ghost btn-sm" onclick="App.previewLogo()">预览 Logo</button>
-              <button class="btn btn-ghost btn-sm" onclick="document.getElementById('bLogoFile').click()">${svg(I.plus)}上传图片</button>
-              <button class="btn btn-subtle btn-sm" onclick="App.removeLogo()">移除</button>
-              <div class="cell-sub" style="margin-top:7px">建议 1:1 方形 PNG / JPG，小于 1MB</div>
-            </div>
-          </div>
-        </div>
-        <div class="field"><label>系统皮肤颜色</label>
-          <div class="skin-row" id="bSkins">
-            ${SKINS.map(c=>`<button class="skin-dot ${c.toLowerCase()===(P.accent||'').toLowerCase()?'sel':''}" style="background:${c}" title="${c}" onclick="App.pickSkin('${c}',this)"></button>`).join('')}
-            <label class="skin-custom" title="自定义颜色">${svg(I.edit)}<input type="color" value="${P.accent}" onchange="App.pickSkin(this.value)"></label>
-          </div>
-          <div class="cell-sub" style="margin-top:8px">主色将应用于按钮、图表、导航等全局元素</div>
-        </div>
-        <button class="btn btn-primary" onclick="App.saveBasic()">${svg(I.check)}保存基本信息</button>
       </div>
     </div>`;
   },
@@ -2336,22 +2339,3 @@ const App = {
 };
 
 document.addEventListener('DOMContentLoaded', ()=>App.init());
-
-/* ===== RTA advertiser view demo ===== */
-(()=>{
-  const A=App;
-  A.ensureRtaDemo=function(){
-    if(DB.rtaManagedByOps!==true)DB.rta={enabled:false,configs:[]};
-    if(!DB.rta)DB.rta={enabled:false,configs:[]};
-    DB.rta.configs=DB.rta.configs||[];
-  };
-  const oldLoad=A.load;
-  A.load=function(){oldLoad.call(this);this.ensureRtaDemo();this.save();};
-  A.setView_rta=function(){
-    this.ensureRtaDemo();const rta=DB.rta||{},config=rta.configs?.[0],metrics=config?.metrics||{requests:0,hitRate:0,allowRate:0,timeoutRate:0,p95:0};
-    if(!config)return `<div class="card card-pad"><div class="empty"><div>RTA 尚未开通</div><p>请联系运营人员提供国家、Endpoint 和客户参数。</p></div></div>`;
-    return `<div class="rta-dsp-stack"><section class="card rta-dsp-hero"><div class="card-pad"><div class="rta-dsp-hero-main"><span class="rta-dsp-mark">RTA</span><div><div class="flex" style="gap:8px;align-items:center"><h2>Real-Time Audience</h2><span class="badge ${rta.enabled&&config.status==='active'?'green':'gray'}">${rta.enabled&&config.status==='active'?'已开通':'已停用'}</span></div><p>在广告请求进入竞价前，通过客户 RTA 判断设备是否可以参与投放。</p></div></div><button class="btn btn-ghost" onclick="App.testDspRta()">测试连接</button></div></section><div class="rta-dsp-metrics"><div class="card"><span>近 24 小时请求</span><b>${Number(metrics.requests||0).toLocaleString()}</b><small>进入 RTA 判断的请求</small></div><div class="card"><span>缓存命中率</span><b>${metrics.hitRate}%</b><small>未请求远端即完成判断</small></div><div class="card"><span>RTA 放行率</span><b>${metrics.allowRate}%</b><small><code>target = true</code> 的比例</small></div><div class="card"><span>超时率</span><b>${metrics.timeoutRate}%</b><small>超过 ${config.timeout} ms 的请求</small></div></div><section class="card"><div class="card-head"><div><h3>已开通配置</h3><p class="cell-sub">配置由 OPS 运营人员维护，密钥仅脱敏展示。</p></div><div class="spacer"></div><span class="badge green">运行中</span></div><div class="card-pad"><div class="rta-config-grid"><div><span>配置名称</span><b>${config.name}</b></div><div><span>策略名称</span><b>${config.strategyName||config.country||'—'}</b></div><div class="wide"><span>Endpoint</span><b class="mono">${config.endpoint}</b></div><div><span>package_name</span><b class="mono">${config.packageName}</b></div><div><span>user</span><b class="mono">${config.user}</b></div><div><span>token</span><b class="mono">${config.tokenMasked}</b></div><div><span>超时阈值</span><b>${config.timeout} ms</b></div><div><span>QPS 上限</span><b>${config.qps}</b></div><div><span>放行缓存</span><b>${config.positiveTtl} 秒</b></div><div><span>不放行缓存</span><b>${config.negativeTtl} 秒</b></div></div><div class="rta-flow"><div><span>1</span><b>请求进入</b><small>使用设备与应用信息生成缓存键</small></div><i>→</i><div><span>2</span><b>查询缓存</b><small>命中后直接返回放行结果</small></div><i>→</i><div><span>3</span><b>RTA 判断</b><small>未命中时请求客户 Endpoint</small></div><i>→</i><div><span>4</span><b>参与竞价</b><small>仅 <code>code=0, target=true</code> 继续</small></div></div></div></section><div class="notice info">RTA 只决定该次请求是否参与竞价，不改变广告组的预算、出价和审核状态。启用后请在广告组中选择对应 RTA 配置。</div></div>`;
-  };
-  A.testDspRta=function(){const config=DB.rta?.configs?.[0];if(!config){this.toast('RTA 尚未开通','warn');return;}config.lastChecked=new Date().toLocaleString('sv-SE').slice(0,16);config.status='active';this.save();this.renderSetTab('rta');this.toast('连接测试通过：47 ms');};
-  const style=document.createElement('style');style.textContent=`.rta-dsp-stack{display:grid;gap:16px}.rta-dsp-hero .card-pad{display:flex;align-items:center;gap:18px}.rta-dsp-hero-main{display:flex;align-items:center;gap:14px;flex:1}.rta-dsp-mark{width:54px;height:54px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,var(--accent),#7c6cf4);color:#fff;font-weight:800;letter-spacing:.08em;box-shadow:0 10px 24px rgba(91,91,240,.2)}.rta-dsp-hero h2{font-size:19px}.rta-dsp-hero p{margin-top:5px;color:var(--muted)}.rta-dsp-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.rta-dsp-metrics .card{padding:16px}.rta-dsp-metrics span,.rta-config-grid span{display:block;color:var(--muted);font-size:12px}.rta-dsp-metrics b{display:block;margin:8px 0 5px;font-size:24px}.rta-dsp-metrics small{color:var(--muted)}.rta-config-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}.rta-config-grid>div{padding:14px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}.rta-config-grid .wide{grid-column:span 2}.rta-config-grid b{display:block;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rta-flow{display:flex;align-items:stretch;gap:10px;margin-top:16px}.rta-flow>div{flex:1;padding:13px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}.rta-flow>div>span{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-weight:700}.rta-flow b,.rta-flow small{display:block;margin-top:7px}.rta-flow small{color:var(--muted);line-height:1.5}.rta-flow>i{display:grid;place-items:center;color:var(--muted)}@media(max-width:980px){.rta-dsp-metrics,.rta-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rta-flow{display:grid;grid-template-columns:1fr 1fr}.rta-flow>i{display:none}}`;document.head.append(style);
-})();

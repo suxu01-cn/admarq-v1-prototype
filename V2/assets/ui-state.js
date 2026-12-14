@@ -4,7 +4,7 @@
   const system=document.body.classList.contains('admin')?'ops':'dsp';
   const storageKey=`admarq-ui-state-${system}-v1`;
   const deliveryPages=new Set(['plans','rtbplans','campdetail','groupdetail','newplan','newgroup','newad','adsources','assetpicker']);
-  const hostFields=['detailId','setTab','finTab','financeTab','verificationStep','identityMaterialVersion','assetCur','reportPeriod','reportMetric','reportObject','reportGranularity','auditTab','dspTab','sspTab','wizStep'];
+  const hostFields=['detailId','setTab','finTab','financeTab','verificationStep','assetCur','reportPeriod','reportMetric','reportObject','reportGranularity','auditTab','dspTab','sspTab','wizStep'];
   const campaignFields=['curCamp','curGroup','resumeCampId','editCampaignId','editGroupId','editRejectedId'];
   const modalOpeners=system==='ops'?['openDspKyc','openAdvKyc']:[];
   let disabled=false;

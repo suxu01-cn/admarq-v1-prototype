@@ -71,6 +71,7 @@
   .contact-method-row label{ font-size:11.5px; }
   .terms-check{ align-items:flex-start; line-height:1.55; margin-top:0; padding:2px 0; }
   .terms-check input{ margin-top:3px; flex:0 0 auto; }
+  .terms-check[hidden]{ display:none; }
   .verify-icon{ width:56px; height:56px; display:grid; place-items:center; margin-bottom:20px; border-radius:16px; background:var(--accent-soft); color:var(--accent); }
   .verify-icon svg{ width:26px; height:26px; }
   .verify-email{ color:var(--text); font-weight:700; }
@@ -110,7 +111,7 @@
         <div class="field" id="li-google-field" hidden>
           <label for="li-google-code">Google 验证码</label>
           <input class="input" id="li-google-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="请输入 6 位数字验证码" aria-describedby="li-google-hint" disabled>
-          <div class="field-hint" id="li-google-hint">演示模式：输入任意 6 位数字即可登录</div>
+          <div class="field-hint" id="li-google-hint">请输入身份验证器当前显示的 6 位动态验证码</div>
         </div>
         <div class="row-between">
           <label class="check"><input type="checkbox" id="li-remember" checked> 记住我</label>
@@ -171,8 +172,8 @@
             <label for="rg-invite-code">邀请码（选填）</label><input class="input" id="rg-invite-code" placeholder="输入邀请码，注册后申请加入对应广告主" autocomplete="off">
             <div class="field-hint">通过邀请链接进入时将自动填写；注册完成后需由广告主管理员审核。</div>
           </div>
-          <label class="check terms-check field-wide" id="rgTermsLabel"><input type="checkbox" id="rg-terms"> <span>我已阅读并同意<a class="link" href="legal/platform-terms.html" target="_blank" rel="noopener">《平台服务条款》</a><a class="link" href="legal/data-protection-terms.html" target="_blank" rel="noopener">《数据合规协议》</a><a class="link" href="legal/advertising-policy.html" target="_blank" rel="noopener">《广告与禁投内容政策》</a></span></label>
-          <label class="check terms-check field-wide" id="rgPrivacyLabel"><input type="checkbox" id="rg-privacy"> <span>我已阅读并理解<a class="link" href="legal/partner-privacy-policy.html" target="_blank" rel="noopener">《商户隐私政策》</a></span></label>
+          <label class="check terms-check field-wide"><input type="checkbox" id="rg-terms"> <span id="rg-terms-copy">我已阅读并同意<a class="link" href="legal/platform-terms.html?v=20261112-agreements" rel="noopener" target="_blank">《平台服务条款》</a><a class="link" href="legal/data-protection-terms.html?v=20261112-agreements" rel="noopener" target="_blank">《数据合规协议》</a><a class="link" href="legal/advertising-policy.html?v=20261112-agreements" rel="noopener" target="_blank">《广告与禁投内容政策》</a></span></label>
+          <label class="check terms-check field-wide" id="rg-privacy-field" hidden><input type="checkbox" id="rg-privacy"> <span>我已阅读并理解<a class="link" href="legal/partner-privacy-policy.html?v=20261112-agreements" rel="noopener" target="_blank">《商户隐私政策》</a></span></label>
         </div>
         <div class="err" id="rg-dsp-err" role="alert" aria-live="polite"></div>
         <button class="btn btn-primary btn-block" onclick="Auth.register()">创建账户并继续</button>
@@ -201,11 +202,10 @@
       </div>
     </section>
   </div>
-  <script src="assets/theme.js?v=20261105-light-only"></script>
+  <script src="assets/theme.js?v=20261123-v11-scope"></script>
   <link rel="stylesheet" href="assets/dsp-security.css?v=20260925-scan-steps" />
 <script src="assets/qrcode-generator.js?v=1.4.4"></script>
-<script src="assets/dsp-security.js?v=20260926-enroll-no-password"></script>
-<script src="assets/dsp-invites.js?v=20261127-subject-owner-review"></script>
-<script src="assets/auth.js?v=20261127-subject-owner-review"></script>
+<script src="assets/dsp-security.js?v=demo-six-digit"></script>
+<script src="assets/auth.js?v=demo-six-digit"></script>
 </body>
 </html>
