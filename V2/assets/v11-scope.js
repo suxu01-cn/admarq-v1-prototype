@@ -2,9 +2,10 @@
 (() => {
   const ops = location.pathname.endsWith('/ops.html');
   const excluded = new Set(['dash', 'report', 'help', 'account']);
+  const hiddenNav = new Set([...excluded, ops ? 'assets' : 'creatives']);
   const landing = ops ? 'dsp' : 'settings';
   for (const group of NAV) {
-    group.items = group.items.filter(item => !excluded.has(item.id));
+    group.items = group.items.filter(item => !hiddenNav.has(item.id));
   }
   for (let index = NAV.length - 1; index >= 0; index--) {
     if (!NAV[index].items.length) NAV.splice(index, 1);
