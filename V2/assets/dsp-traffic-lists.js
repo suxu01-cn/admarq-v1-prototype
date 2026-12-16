@@ -131,7 +131,7 @@ A.view_trafficlists=function({embedded=false}={}){
   if(!current)return `<div class="bl-page${embeddedClass}"><div class="page-head">${heading}</div><section class="card card-pad"><p>请先创建或关联广告主主体。</p><button class="btn btn-primary" onclick="App.openAdvertiserAccess()">创建或绑定广告主</button></section></div>`;
   return `<div class="bl-page${embeddedClass}${selecting?' bl-selection-page':''}">
     <header class="page-head">${selecting?'<button type="button" class="btn btn-ghost bl-selection-back" onclick="App.cancelTrafficListSelection()"><span aria-hidden="true">←</span> 返回</button>':''}<div>${heading}<p>${selecting?esc(selection.description||'选择需要应用的名单，确认后返回投放配置'):'管理不同类别的允许与排除名单'}</p></div><div class="spacer"></div>
-      ${selecting?'':`<button type="button" class="btn btn-primary" onclick="App.editTrafficList()">${svg(I.plus)}新建名单</button>`}
+      <button type="button" class="btn btn-primary" onclick="App.editTrafficList()">${svg(I.plus)}新建名单</button>
     </header>
     <section class="card bl-list-card" aria-label="黑白名单管理">
       <form class="bl-filters" role="search" aria-label="筛选黑白名单" onsubmit="event.preventDefault();App.filterTrafficLists()">
@@ -178,7 +178,7 @@ A.after_trafficlists=function(){
     <td>${selecting?esc(associationText(row)):`<button type="button" class="bl-link" data-action="campaigns" aria-label="查看 ${esc(row.name)} 的关联范围">${associationText(row)} ${svg(I.eye)}</button>`}</td>
     <td><span class="bl-group-state${row.groupByCampaign===true?' is-enabled':''}">${groupingLabel(row)}</span></td><td class="num">${info.itemCount??row.items.length}${info.needsItems?'<small class="bl-list-id">待配置</small>':''}</td><td>${visibilityBadge(row.visibility)}</td>
     <td class="act">${selecting?'<span class="cell-sub">--</span>':`<div class="bl-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="edit" aria-label="编辑名单 ${esc(row.name)}">编辑</button><button type="button" class="btn btn-ghost btn-sm bl-delete" data-action="delete" aria-label="删除名单 ${esc(row.name)}">删除</button></div>`}</td>
-  </tr>`;}).join('')||`<tr><td colspan="${colspan}" class="bl-empty">${selecting?'暂无匹配的名单，请调整筛选条件。':'暂无匹配的名单，请调整筛选条件或新建名单。'}</td></tr>`;
+  </tr>`;}).join('')||`<tr><td colspan="${colspan}" class="bl-empty">暂无匹配的名单，请调整筛选条件或新建名单。</td></tr>`;
   $('blResults').textContent=`${rows.length} 个名单`;
   $('blReset').hidden=!state.query&&!state.type&&all;
   $('blRange').textContent=rows.length?`第 ${start+1}–${Math.min(start+pageSize,rows.length)} 条，共 ${rows.length} 条`:'共 0 条记录';
@@ -339,26 +339,29 @@ A.confirmDeleteTrafficList=function(){
   }catch{$('blDeleteError').textContent='删除失败，请检查浏览器存储后重试。';}
 };
 A.editTrafficList=function(id){
-  if(selection)return;
+  if(selection&&(id||selection.ownerId!==owner()))return;
   const current=owner();if(!current)return;
+  const fromDelivery=!!selection;
   const context=id?record(id):null;if(id&&!context)return;
   const row=context?.row||{name:'',type:'block',category:'siteApp',groupByCampaign:false,visibility:'shared',items:[]};
-  showDialog(`<form class="bl-editor" id="blEditor" data-owner="${esc(current)}" data-id="${esc(id||'')}" onsubmit="event.preventDefault();App.saveTrafficList()">
+  showDialog(`<form class="bl-editor" id="blEditor" data-owner="${esc(current)}" data-id="${esc(id||'')}" data-entry="${fromDelivery?'delivery':'settings'}" onsubmit="event.preventDefault();App.saveTrafficList()">
     <header class="bl-dialog-head"><div><h2 id="blDialogTitle">${id?'编辑名单':'新建名单'}</h2><p>填写名单信息和需要允许或排除的项目</p></div></header>
     <div class="bl-dialog-body"><div class="bl-editor-grid">
       <div class="field bl-wide"><label for="blName">名称<span class="req">*</span></label><input class="input" id="blName" maxlength="100" value="${esc(row.name)}" required autofocus placeholder="输入易于识别的名单名称"></div>
       <div class="field"><label for="blEditorType">类型</label><select class="select" id="blEditorType">${options(Object.entries(types),row.type)}</select></div>
       <div class="field"><label for="blEditorCategory">类别</label><select class="select" id="blEditorCategory" onchange="App.updateTrafficListCategory()">${!categoryKeys.includes(row.category)?'<option value="" selected disabled>原类别已停用，请重新选择</option>':''}${options(categoryKeys.map(key=>[key,categories[key]]),row.category)}</select></div>
-      <div class="field"><label for="blVisibility">可见范围</label><select class="select" id="blVisibility">${options(Object.entries(visibility),row.visibility)}</select></div>
-      <div class="field bl-grouping-field"><span class="bl-field-label">名单配置方式</span><div class="bl-grouping-control"><label class="bl-grouping-check" for="blGroupByCampaign"><input type="checkbox" id="blGroupByCampaign" onchange="ListGrouping.toggle(this.checked)"${row.groupByCampaign===true?' checked':''} aria-describedby="blGroupingHelp"><span>按广告计划、广告组分别配置</span></label><span class="bl-grouping-info"><button type="button" class="bl-help-button" aria-label="了解按广告计划、广告组分别配置" aria-describedby="blGroupingHelp">i</button><span class="bl-grouping-tip" id="blGroupingHelp" role="tooltip">${groupingHelp}</span></span></div></div>
+      <div class="field${fromDelivery?' bl-wide':''}"><label for="blVisibility">可见范围</label><select class="select" id="blVisibility">${options(Object.entries(visibility),row.visibility)}</select></div>
+      ${fromDelivery?'':`<div class="field bl-grouping-field"><span class="bl-field-label">名单配置方式</span><div class="bl-grouping-control"><label class="bl-grouping-check" for="blGroupByCampaign"><input type="checkbox" id="blGroupByCampaign" onchange="ListGrouping.toggle(this.checked)"${row.groupByCampaign===true?' checked':''} aria-describedby="blGroupingHelp"><span>按广告计划、广告组分别配置</span></label><span class="bl-grouping-info"><button type="button" class="bl-help-button" aria-label="了解按广告计划、广告组分别配置" aria-describedby="blGroupingHelp">i</button><span class="bl-grouping-tip" id="blGroupingHelp" role="tooltip">${groupingHelp}</span></span></div></div>`}
       <div class="field bl-wide" id="blUnifiedItemsSection">${window.ListItemImport?.toolbarHTML()||'<label for="blItems">名单项目<span class="req">*</span></label>'}<textarea class="input bl-items" id="blItems" required rows="7" oninput="App.countTrafficListItems()" placeholder="${esc(categoryExamples[row.category])}">${esc(row.items.join('\n'))}</textarea><small class="bl-item-count" id="blItemCount">${row.items.length} 个项目 · 每行填写一个，重复项目将自动合并</small><p class="bl-import-hint">支持 Excel（.xlsx / .xls）和 CSV，单文件不超过 10 MB，单次最多 20,000 行。编号建议设置为文本格式。</p><p class="bl-import-status" id="blImportStatus" role="status" aria-live="polite"></p></div>
-      <div class="bl-wide" id="blUnifiedAssociation">${window.ListAssociationPicker?.fieldHTML(row)||'<p class="cell-sub">关联组件暂时无法加载，请刷新后重试。</p>'}</div>
-      ${window.ListGrouping?.sectionHTML()||''}
+      ${fromDelivery?'':`<div class="bl-wide" id="blUnifiedAssociation">${window.ListAssociationPicker?.fieldHTML(row)||'<p class="cell-sub">关联组件暂时无法加载，请刷新后重试。</p>'}</div>`}
+      ${fromDelivery?'':window.ListGrouping?.sectionHTML()||''}
     </div><p class="bl-editor-error" id="blEditorError" role="alert"></p></div>
     <footer class="bl-dialog-foot"><button type="button" class="btn btn-ghost" onclick="document.getElementById('blDialog').close()">取消</button><button type="submit" class="btn btn-primary">保存名单</button></footer>
   </form>`);
-  window.ListAssociationPicker?.renderField();
-  window.ListGrouping?.mount(row);
+  if(!fromDelivery){
+    window.ListAssociationPicker?.renderField();
+    window.ListGrouping?.mount(row);
+  }
 };
 A.countTrafficListItems=function(){
   $('blItemCount').textContent=`${entries($('blItems').value).length} 个项目 · 每行填写一个，重复项目将自动合并`;
@@ -369,7 +372,10 @@ A.updateTrafficListCategory=function(){
 };
 A.saveTrafficList=function(){
   const form=$('blEditor');if(!checkOwner(form.dataset.owner))return;
-  const name=$('blName').value.trim(),configuration=window.ListGrouping?.read();
+  const inputItems=entries($('blItems').value);
+  const name=$('blName').value.trim(),configuration=form.dataset.entry==='delivery'
+    ?{groupByCampaign:false,items:inputItems,uniformItems:inputItems,allocations:[],campaignIds:[],groupIds:[]}
+    :window.ListGrouping?.read();
   if(!configuration||configuration.error){editorError(configuration?.error||'名单配置组件未加载，请刷新后重试。');return;}
   const {items,allocations,uniformItems,groupByCampaign,campaignIds,groupIds}=configuration;
   if(!name||!items.length){editorError('请填写名单名称和至少一个项目。');return;}
