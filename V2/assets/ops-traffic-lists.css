@@ -1,0 +1,23 @@
+/* OPS 广告主上下文，名单主体继续使用 DSP 现有样式。 */
+.ops-list-context { margin-bottom:18px; padding:16px 20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.ops-list-context .field { max-width:440px; margin:0; }
+.ops-list-advertiser-picker { position:relative; min-width:0; }
+.ops-list-owner-menu > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; list-style:none; background-image:none; }
+.ops-list-owner-menu > summary::-webkit-details-marker { display:none; }
+.ops-list-owner-menu > summary span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ops-list-owner-menu[open] { position:relative; z-index:20; }
+.ops-list-owner-panel { position:absolute; z-index:30; left:0; right:0; top:calc(100% + 6px); min-width:240px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:var(--shadow); }
+.ops-list-owner-panel > input { width:100%; margin-bottom:8px; }
+.ops-list-owner-panel > div { max-height:240px; overflow:auto; }
+.ops-list-owner-panel .ops-list-owner-option { display:flex; align-items:center; gap:10px; padding:9px 8px; margin:0; cursor:pointer; border-radius:6px; color:var(--text); }
+.ops-list-owner-option:hover,.ops-list-owner-option:has(input:checked) { background:var(--accent-soft); }
+.ops-list-owner-option input { margin:0; accent-color:var(--accent); flex:none; }
+.ops-list-owner-option b,.ops-list-owner-option small { display:block; font-size:12px; line-height:18px; }
+.ops-list-owner-option small { color:var(--text-2); font-size:10px; font-weight:400; }
+.ops-list-owner-readonly { height:auto; min-height:38px; background:var(--surface-2); overflow-wrap:anywhere; }
+.ops-list-no-owner { padding:12px 8px; }
+.ops-list-empty { display:grid; justify-items:start; gap:14px; }
+.ops-list-editor-owner { padding-bottom:14px; border-bottom:1px solid var(--border); }
+.ops-list-waiting { padding:12px 0; color:var(--text-2); font-size:12px; }
+@media(max-width:600px){.ops-list-context { padding:14px; }.ops-list-owner-panel { min-width:0; }}
+

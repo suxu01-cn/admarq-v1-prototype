@@ -377,7 +377,7 @@ const NAV = [
     {id:'assets', label:'创意素材', ico:I.image, sub:'创意素材文件夹与资源库'},
   ]},
   {group:'财务', items:[
-    {id:'finance', label:'财务管理', ico:I.cash, sub:'充值、退款、消耗与收款配置'},
+    {id:'finance', label:'财务管理', ico:I.cash, sub:'手动充值订单与审核'},
   ]},
   {group:'分析', items:[
     {id:'report', label:'数据报表', ico:I.report, sub:'平台与客户多维报表'},
@@ -492,7 +492,9 @@ const App = {
     ];
     const presetIds=new Set(['super','manager','risk','customer','finance','viewer']);
     const customRoles=(DB.staffRoles||[]).filter(r=>!presetIds.has(r.id));
-    DB.staffRoles=[...presetRoles,...customRoles];
+    // Preserve permissions edited in the OPS role tree for built-in roles.
+    const editedPresetRoles=new Map((DB.staffRoles||[]).filter(r=>presetIds.has(r.id)&&r.permissionVersion===1&&Array.isArray(r.permissionIds)).map(r=>[r.id,r]));
+    DB.staffRoles=[...presetRoles.map(r=>editedPresetRoles.has(r.id)?{...r,...editedPresetRoles.get(r.id)}:r),...customRoles];
     (DB.staff||[]).forEach(s=>{ if(s.role==='风控') s.role='客户经理'; });
     const textAuditAd=DB.ads.find(a=>a.id==='AD-7008');
     if(textAuditAd) Object.assign(textAuditAd,{
@@ -826,12 +828,12 @@ const App = {
   /* ---------- 运营待办 ---------- */
   opsTodoItems(){
     const items=[
-      {key:'identity',label:'广告主身份审核',count:(DB.tenants||[]).filter(item=>item.type==='dsp'&&item.kycStatus==='review').length,tone:'amber',action:'进入广告主管理'},
-      {key:'audit',label:'广告审核',count:(DB.audits||[]).filter(item=>item.status==='pending').length,tone:'blue',action:'进入广告审核'},
-      {key:'recharge',label:'充值审核',count:(DB.recharges||[]).filter(item=>['wire','manual'].includes(item.paymentMethod)&&item.status==='pending_review').length,tone:'amber',action:'进入充值管理'},
-      {key:'refund',label:'退款审核',count:(DB.refunds||[]).filter(item=>item.status==='pending_review').length,tone:'red',action:'进入退款管理'}
+      {key:'identity',label:'广告主身份审核',count:(window.OpsAccess?OpsAccess.rows('business',DB.tenants):(DB.tenants||[])).filter(item=>item.type==='dsp'&&item.kycStatus==='review').length,tone:'amber',action:'进入广告主管理'},
+      {key:'audit',label:'广告审核',count:(window.OpsAccess?OpsAccess.rows('business',DB.audits):(DB.audits||[])).filter(item=>item.status==='pending').length,tone:'blue',action:'进入广告审核'},
+      {key:'recharge',label:'充值审核',count:(window.OpsAccess?OpsAccess.rows('business',DB.recharges):(DB.recharges||[])).filter(item=>item.paymentMethod==='manual'&&item.status==='pending_review').length,tone:'amber',action:'进入充值管理'},
+      {key:'refund',label:'退款审核',count:(window.OpsAccess?OpsAccess.rows('business',DB.refunds):(DB.refunds||[])).filter(item=>item.status==='pending_review').length,tone:'red',action:'进入退款管理'}
     ];
-    return items.filter(item=>item.count>0);
+    return items.filter(item=>item.count>0&&(!window.OpsAccess||OpsAccess.has({identity:'advertisers.certificationReview',audit:'adReview.manual',recharge:'finance.recharge.review',refund:'finance.refund.review'}[item.key])));
   },
   syncOpsTodoButton(){
     const badge=document.getElementById('todoTopbarCount');if(!badge)return;
@@ -1648,7 +1650,7 @@ const App = {
   /* ============ DSP 广告主 ============ */
   view_dsp(){
     this.syncDspVerificationSubmission();
-    const list=DB.tenants.filter(t=>t.type==='dsp');
+    const list=DB.tenants.filter(t=>t.type==='dsp'&&(!window.OpsAccess||OpsAccess.canRecord(t)));
     const spend=list.reduce((s,t)=>s+(t.spend30||0),0), bal=list.reduce((s,t)=>s+(t.balance||0),0);
     return `
     <div class="page-head"><div><h1>广告主管理</h1><p>需求端客户与身份认证 · ${list.length} 家 · 待审核 ${list.filter(t=>t.kycStatus==='review').length} 家</p></div>
@@ -1695,7 +1697,7 @@ const App = {
   renderDsp(){
     const F = this.dspF || {status:'',kyc:'',geo:[],kw:''};
     const kw = (F.kw||'').trim().toLowerCase();
-    const all = DB.tenants.filter(t=>t.type==='dsp')
+    const all = DB.tenants.filter(t=>t.type==='dsp'&&(!window.OpsAccess||OpsAccess.canRecord(t)))
       .filter(t=>!F.status || t.status===F.status)
       .filter(t=>!F.kyc || t.kycStatus===F.kyc)
       .filter(t=>!F.geo.length || F.geo.some(g=>t.geo&&t.geo.includes(g)))
@@ -1724,7 +1726,7 @@ const App = {
     if(status!=='verified'||t.type!=='dsp'||t.kycType!=='company')return false;const b=t.refundBankAccount||{};if(!b.accountName||!b.bankName||!b.iban||!b.swift||!b.bankCountry||!b.bankAddress){this.toast('退款收款账户信息不完整，不能通过认证','warn');return true;}if(b.accountName!==(t.legalName||t.org)){this.toast('退款账户名称必须与公司认证主体一致','warn');return true;}return false;
   },
   bankAccountReviewContent(t){
-    if(t.type!=='dsp'||t.kycType!=='company')return '';const b=t.refundBankAccount||{},e=v=>this.kycFileEsc(v||''),editable=t.kycStatus==='review',status=b.verified?'<span class="badge green">已验证</span>':editable?'<span class="badge amber">待审核</span>':'<span class="badge gray">未验证</span>';
+    if(t.type!=='dsp'||t.kycType!=='company')return '';const b=t.refundBankAccount||{},e=v=>this.kycFileEsc(v||''),editable=t.kycStatus==='review'&&(!window.OpsAccess||OpsAccess.has('advertisers.bankEdit')),status=b.verified?'<span class="badge green">已验证</span>':t.kycStatus==='review'?'<span class="badge amber">待审核</span>':'<span class="badge gray">未验证</span>';
     if(!editable)return `<div class="form-section"><div class="form-section-title">退款收款账户 ${status}</div><p class="cell-sub">由广告主在 DSP 公司认证中填写，审核通过后用于退款收款。</p><div class="kv-row"><span class="kv-k">账户名称</span><span class="kv-v">${e(b.accountName)||'—'}</span></div><div class="kv-row"><span class="kv-k">开户银行</span><span class="kv-v">${e(b.bankName)||'—'}</span></div><div class="kv-row"><span class="kv-k">银行账号 / IBAN</span><span class="kv-v mono">${e(b.iban)||'—'}</span></div><div class="kv-row"><span class="kv-k">SWIFT / BIC</span><span class="kv-v mono">${e(b.swift)||'—'}</span></div><div class="kv-row"><span class="kv-k">收款国家 / 地区</span><span class="kv-v">${e(b.bankCountry)||'—'}</span></div><div class="kv-row"><span class="kv-k">银行地址</span><span class="kv-v">${e(b.bankAddress)||'—'}</span></div></div>`;
     const countries=[['CN','中国'],['US','美国'],['GB','英国'],['CY','塞浦路斯'],['DE','德国'],['FR','法国'],['ES','西班牙'],['BR','巴西'],['JP','日本'],['SG','新加坡'],['AE','阿联酋'],['OTHER','其他国家 / 地区']],current=b.bankCountry||t.country||'';
     return `<div class="form-section ops-bank-editor"><div class="form-section-title">退款收款账户 ${status} <span class="badge blue">运营可填写</span></div><p class="cell-sub">运营人员可根据客户提供的银行材料补充或修改；审核通过后，该账户用于退款收款。</p><div class="ops-bank-grid"><div class="field"><label>账户名称 <span class="req">*</span></label><input class="input" id="opsBankAccountName" value="${e(b.accountName||t.legalName||t.org)}" readonly></div><div class="field"><label>开户银行 <span class="req">*</span></label><input class="input" id="opsBankName" value="${e(b.bankName)}" placeholder="请输入开户银行名称"></div><div class="field"><label>银行账号 / IBAN <span class="req">*</span></label><input class="input mono" id="opsBankIban" value="${e(b.iban)}" placeholder="请输入银行账号或 IBAN"></div><div class="field"><label>SWIFT / BIC <span class="req">*</span></label><input class="input mono" id="opsBankSwift" maxlength="11" value="${e(b.swift)}" placeholder="8 或 11 位字母数字代码"></div><div class="field"><label>收款国家 / 地区 <span class="req">*</span></label><select class="select" id="opsBankCountry">${countries.map(([value,label])=>`<option value="${value}" ${current===value?'selected':''}>${label}</option>`).join('')}${current&&!countries.some(([value])=>value===current)?`<option value="${e(current)}" selected>${e(current)}</option>`:''}</select></div><div class="field"><label>银行地址 <span class="req">*</span></label><input class="input" id="opsBankAddress" value="${e(b.bankAddress)}" placeholder="请输入开户银行地址"></div></div><div class="ops-bank-actions"><button type="button" class="btn btn-primary" onclick="App.saveOpsBankAccount('${e(t.id)}')">${svg(I.check)}保存银行信息</button></div></div>`;
@@ -1796,7 +1798,7 @@ const App = {
   async uploadOpsKycDocument(id,index,input){
     const t=DB.tenants.find(x=>x.id===id),file=input.files?.[0];
     if(!t||t.type!=='dsp'||t.kycType!=='company'||t.kycStatus!=='review'||!file)return;
-    this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);this.saveOpsBankAccount(id,false);
+    this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);
     if(file.size>10*1024*1024){this.toast('单个文件不能超过 10 MB','warn');input.value='';return;}
     if(!['image/jpeg','image/png','application/pdf'].includes(file.type)){this.toast('仅支持 JPG、PNG 或 PDF 文件','warn');input.value='';return;}
     const type=input.dataset.documentType||'企业认证文件',opinion=document.getElementById('dspKycOpinion')?.value;
@@ -1828,7 +1830,7 @@ const App = {
     </div><div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">关闭</button>${t.kycStatus==='review'?`<button class="btn btn-danger" onclick="App.reviewDspKyc('${t.id}','rejected')">拒绝</button><button class="btn btn-primary" onclick="App.reviewDspKyc('${t.id}','verified')">通过认证</button>`:''}</div>`,true);
   },
   reviewDspKyc(id,status,source='modal'){
-    const t=DB.tenants.find(x=>x.id===id);if(!t)return;if(source==='modal'&&t.type==='dsp'&&t.kycType==='company'&&t.kycStatus==='review'){this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);this.saveOpsBankAccount(id,false);}if(this.bankAccountBlocksApproval(t,status)||this.opsRepresentativeBlocksApproval(t,status)||this.opsUboBlocksApproval(t,status)||this.sanctionsBlocksApproval(t,status)||this.kycQueriesBlockApproval(t,status))return;const opinion=((source==='detail'?document.getElementById('tenantKycOpinion'):document.getElementById('dspKycOpinion'))?.value||'').trim();
+    const t=DB.tenants.find(x=>x.id===id);if(!t)return;if(source==='modal'&&t.type==='dsp'&&t.kycType==='company'&&t.kycStatus==='review'){this.saveOpsRepresentative(id,false);this.saveOpsUbo(id,false);}if(this.bankAccountBlocksApproval(t,status)||this.opsRepresentativeBlocksApproval(t,status)||this.opsUboBlocksApproval(t,status)||this.sanctionsBlocksApproval(t,status)||this.kycQueriesBlockApproval(t,status))return;const opinion=((source==='detail'?document.getElementById('tenantKycOpinion'):document.getElementById('dspKycOpinion'))?.value||'').trim();
     if(status==='verified'&&t.type==='dsp'&&!['A1','A2'].includes(t.kycClientClass)){this.toast('请选择客户分类 A1 或 A2','warn');return;}
     if(status==='rejected'&&!opinion){this.toast('拒绝认证时必须填写审核意见','warn');return;}
     const finalOpinion=status==='verified'&&(!opinion||opinion==='等待人工审核')?'主体及认证材料核验通过':opinion;
@@ -1922,18 +1924,18 @@ const App = {
 
 
   /* ============ 系统设置 ============ */
-  setTab:'basic',
-  SET_TABS:[['basic','基本信息'],['directory','部门管理'],['team','账号配置'],['roles','角色配置'],['params','结算参数'],['security','安全设置'],['log','操作日志']],
+  setTab:'directory',
+  SET_TABS:[['directory','部门管理'],['team','账号配置'],['roles','角色配置'],['security','安全设置']],
   PERM_MODS:['运营总览','发布商管理','广告主管理','数据报表','账号开通','系统设置'],
   view_settings(){
     return `
-    <div class="page-head"><div><h1>系统设置</h1><p>平台基本信息、部门管理、账号权限、结算参数与安全配置</p></div></div>
+    <div class="page-head"><div><h1>系统设置</h1><p>部门管理、账号权限与安全配置</p></div></div>
     <div class="segment set-seg" id="setTabs" style="margin-bottom:18px">
-      ${this.SET_TABS.map((t,i)=>`<button class="${(this.setTab||'basic')===t[0]?'active':''}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
+      ${this.SET_TABS.map((t,i)=>`<button class="${(this.setTab||'directory')===t[0]?'active':''}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
     </div>
     <div id="setContent"></div>`;
   },
-  after_settings(){ this.setTab = this.setTab || 'basic'; this.renderSetTab(this.setTab); },
+  after_settings(){ this.setTab = this.setTab || 'directory'; this.renderSetTab(this.setTab); },
   setSettingsTab(btn, tab){
     btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
@@ -2043,13 +2045,13 @@ const App = {
   },
   set_team(){
     return `<div class="card">
-      <div class="card-head"><h3>账号配置</h3><span class="badge gray">${DB.staff.length} 人</span><div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="App.addStaff()">${svg(I.plus)}添加成员</button></div>
+      <div class="card-head"><h3>账号配置</h3><span class="badge gray">${window.OpsAccess?OpsAccess.rows('staff',DB.staff).length:DB.staff.length} 人</span><div class="spacer"></div><button class="btn btn-primary btn-sm" onclick="App.addStaff()">${svg(I.plus)}添加成员</button></div>
       <div class="table-wrap"><table>
-        <thead><tr><th>成员</th><th>角色</th><th>邮箱</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
-        <tbody>${DB.staff.map(s=>`<tr>
+        <thead><tr><th>成员</th><th>角色</th><th>所属部门</th><th>邮箱</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+        <tbody>${(window.OpsAccess?OpsAccess.rows('staff',DB.staff):DB.staff).map(s=>`<tr>
           <td><div class="cell-flex"><span class="avatar" style="width:34px;height:34px;font-size:12px">${s.name.split(' ').map(w=>w[0]).join('').slice(0,2)}</span><div><div class="cell-main">${s.name}</div><div class="cell-sub mono">${s.user}</div></div></div></td>
           <td><span class="badge blue">${s.role}</span></td>
-          <td class="cell-sub">${s.email}</td>
+          <td class="cell-sub">${this.opsEsc(window.OpsAccess?.departments().find(d=>d.id===s.departmentId)?.name||'未分配')}</td><td class="cell-sub">${s.email}</td>
           <td>${s.status==='active'?'<span class="badge green"><span class="dot-status green"></span>启用</span>':'<span class="badge gray"><span class="dot-status gray"></span>暂停</span>'}</td>
           <td class="cell-sub">${s.login}</td>
           <td><div class="t-actions">
@@ -2199,7 +2201,7 @@ const App = {
   staffWizBody(){
     const w=this.staffWiz, esc=v=>this.staffEsc(v);
     if(w.step===1) return `<div class="form-section">
-      <div class="doc-note" style="margin-bottom:2px">填写运营成员的基本资料并分配系统角色。</div>
+      <div class="doc-note" style="margin-bottom:2px">填写成员的基本资料并分配系统角色。</div>
       <div class="field"><label>用户名 <span class="req">*</span></label><input class="input" id="st-name" placeholder="如：Amy Chen" value="${esc(w.name)}"></div>
       <div class="field"><label>邮箱 <span class="req">*</span></label><input class="input" id="st-email" placeholder="name@54ads.com" value="${esc(w.email)}"></div>
       <div class="field"><label>Telegram 账号</label><input class="input" id="st-telegram" placeholder="如：@username" value="${esc(w.telegram)}"></div>
@@ -2215,7 +2217,7 @@ const App = {
     return `<div class="form-section">
       <div style="display:flex;gap:14px;padding:16px;border:1px solid rgba(217,154,0,.28);border-radius:12px;background:rgba(217,154,0,.08)">
         <span style="width:40px;height:40px;display:grid;place-items:center;flex-shrink:0;border-radius:10px;background:rgba(217,154,0,.14);color:var(--warning)">${svg(I.alert)}</span>
-        <div><b style="display:block;margin-bottom:6px">请确认开通信息</b><div class="cell-sub" style="line-height:1.7">确认后将立即创建运营成员账号并授予对应角色权限。请核对邮箱和权限配置，避免账号信息发送给错误人员。</div></div>
+        <div><b style="display:block;margin-bottom:6px">请确认开通信息</b><div class="cell-sub" style="line-height:1.7">确认后将立即创建成员账号并授予对应角色权限。请核对邮箱和权限配置，避免账号信息发送给错误人员。</div></div>
       </div>
       <div class="card" style="box-shadow:none"><div class="card-pad">
         <div class="kv-row"><span class="kv-k">用户名</span><span class="kv-v">${esc(w.name)}</span></div>
@@ -2231,7 +2233,7 @@ const App = {
   renderStaffWiz(){
     const w=this.staffWiz, steps=['基本信息','管理员信息','开通确认'];
     this.modal(`
-      <div class="modal-head"><div><h3>添加运营成员</h3><p>第 ${w.step} / 3 步 · ${steps[w.step-1]}</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div>
+      <div class="modal-head"><div><h3>添加成员</h3><p>第 ${w.step} / 3 步 · ${steps[w.step-1]}</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div>
       <div class="steps" style="padding:0 24px;margin:18px 0 4px">${steps.map((label,i)=>{const n=i+1;return `<div class="step ${n<w.step?'done':''} ${n===w.step?'active':''}"><span class="s-num">${n<w.step?svg(I.check,2.4):n}</span><span class="s-label">${label}</span>${n<3?'<span class="s-line"></span>':''}</div>`;}).join('')}</div>
       <div class="modal-body">${this.staffWizBody()}</div>
       <div class="modal-foot">
@@ -2831,7 +2833,7 @@ const App = {
   advRechargeAccounts(){
     const tenantRows=DB.tenants.filter(t=>t.type==='dsp').map(t=>({id:t.id,name:t.org,meta:`DSP 广告主 · ${t.user||t.email||'—'}`,search:[t.org,t.id,t.user,t.email,t.contact,t.sales]}));
     const advertiserRows=DB.advertisers.map(a=>({id:a.id,name:a.name,meta:`广告主账户 · ${a.cat||'未分类'}`,search:[a.name,a.id,a.cat,a.dept,a.sales]}));
-    const seen=new Set();return [...tenantRows,...advertiserRows].filter(a=>!seen.has(a.id)&&seen.add(a.id));
+    const seen=new Set();return [...tenantRows,...advertiserRows].filter(a=>(!window.OpsAccess||OpsAccess.canRecord(a.id))&&!seen.has(a.id)&&seen.add(a.id));
   },
   advRechargeAccountOptions(kw,selectedId){
     kw=(kw||'').trim().toLowerCase();const selected=selectedId??document.getElementById('advRcAdv')?.value??this.advRechargeAccount??'';
@@ -3009,7 +3011,7 @@ const App = {
           ${[['','全部来源'],['ops','OPS 创建'],['dsp','DSP 提交']].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}
         </select>
         <input class="input" id="auditAdv" list="auditAdvList" style="width:220px;margin-left:8px" placeholder="全部广告主（可搜索）" oninput="App.filterAuditBy('adv',this.value)">
-        <datalist id="auditAdvList">${[...new Set(DB.audits.map(a=>a.advId))].map(id=>{const adv=DB.advertisers.find(x=>x.id===id)||{};return `<option value="${adv.name||id}"></option>`;}).join('')}</datalist>
+        <datalist id="auditAdvList">${[...new Set((window.OpsAccess?OpsAccess.rows('business',DB.audits):DB.audits).map(a=>a.advId))].map(id=>{const adv=DB.advertisers.find(x=>x.id===id)||{};return `<option value="${adv.name||id}"></option>`;}).join('')}</datalist>
         <div class="spacer"></div>
         <input class="input" id="auditSearch" style="width:220px" placeholder="搜索创意名称 / 任务ID / 创意ID" oninput="App.filterAuditBy('kw',this.value)">
       </div>
@@ -3042,7 +3044,7 @@ const App = {
     const Q = this.auditF || {src:'',adv:'',kw:''};
     const kw = (Q.kw||'').trim().toLowerCase();
     const advKw = (Q.adv||'').trim().toLowerCase();
-    const all = DB.audits
+    const all = (window.OpsAccess?OpsAccess.rows('business',DB.audits):DB.audits)
       .filter(a=>!f || a.status===f)
       .filter(a=>!Q.src || this.auditOrigin(a)===Q.src)
       .filter(a=>{
@@ -4115,13 +4117,13 @@ const App = {
   /* ====== 财务管理（充值管理 + 退款管理 + 消耗明细 + 收款配置） ====== */
   view_finance(){
     return `
-    <div class="page-head"><div><h1>财务管理</h1><p>统一管理 DSP 充值与退款、收款渠道</p></div></div>
+    <div class="page-head"><div><h1>财务管理</h1><p>管理手动充值订单及审核</p></div></div>
     <div class="segment" id="finTabs" style="margin-bottom:18px">
-      ${[['recharge','充值管理'],['refund','退款管理'],['payment_config','收款配置']].map((t,i)=>`<button class="${i===0?'active':''}" onclick="App.setFinTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
+      ${[['recharge','充值管理']].map((t,i)=>`<button class="${i===0?'active':''}" onclick="App.setFinTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
     </div>
     <div id="finContent"></div>`;
   },
-  after_finance(){ if(!['recharge','refund','payment_config'].includes(this.finTab))this.finTab='recharge'; this.renderFinTab(this.finTab); },
+  after_finance(){ if(this.finTab!=='recharge')this.finTab='recharge'; this.renderFinTab(this.finTab); },
   setFinTab(btn, tab){
     btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
@@ -4134,7 +4136,7 @@ const App = {
       : tab==='refund'
       ? `<div class="card"><div class="card-head"><div><h3>退款申请</h3><div class="cell-sub" style="margin-top:4px">查看并审核广告主余额退款申请</div></div><div class="spacer"></div><select class="select" id="refundStatusFilter" style="width:135px" onchange="App.pages.refund=1;App.renderRefunds()"><option value="">全部状态</option><option value="pending_review">待审核</option><option value="completed">已完成</option><option value="rejected">已拒绝</option></select><input class="input" id="refundSearch" style="width:210px" placeholder="搜索退款单号 / 广告主" oninput="App.pages.refund=1;App.renderRefunds()"><span class="cell-sub" id="refundPending"></span></div><div class="table-wrap"><table class="roomy"><thead><tr><th>退款单号</th><th>广告主</th><th class="num">退款金额</th><th>收款方式</th><th>退款原因</th><th>提交时间</th><th>状态</th><th class="act">操作</th></tr></thead><tbody id="refundBody"></tbody></table></div><div id="refundPager"></div></div>`
       : `<div class="card"><div class="card-head"><h3>充值订单</h3><div class="spacer"></div>
-          <select class="select" id="rcMethodFilter" style="width:140px;margin-right:8px" onchange="App.pages.recharge=1;App.renderRecharge()"><option value="">全部付款方式</option><option value="manual">手动充值</option><option value="wire">Wire Transfer</option></select>
+          <select class="select" id="rcMethodFilter" style="width:140px;margin-right:8px" onchange="App.pages.recharge=1;App.renderRecharge()"><option value="">全部付款方式</option><option value="manual">手动充值</option></select>
           <select class="select" id="rcStatusFilter" style="width:180px;margin-right:8px" onchange="App.setRechargeStatusSelect(this.value)">${this.rechargeStatusOptions().map(x=>`<option value="${x[0]}" ${(this.rcFilter||'')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
           <input class="input" id="rcSearch" style="width:190px;margin-right:10px" placeholder="搜索流水 ID / 广告主" oninput="App.renderRecharge()">
           <span class="cell-sub" id="rcPending"></span></div>
@@ -4197,9 +4199,9 @@ const App = {
   refundStatusBadge(status){const map={pending_review:['amber','待审核'],completed:['green','已完成'],rejected:['red','已拒绝']},item=map[status]||['gray',status||'—'];return `<span class="badge ${item[0]}">${item[1]}</span>`;},
   renderRefunds(){
     const status=document.getElementById('refundStatusFilter')?.value||'',kw=(document.getElementById('refundSearch')?.value||'').trim().toLowerCase();
-    const all=(DB.refunds||[]).filter(r=>(!status||r.status===status)&&(!kw||[r.id,r.advertiser,r.advertiserId].some(v=>String(v||'').toLowerCase().includes(kw)))).sort((a,b)=>String(b.time||'').localeCompare(String(a.time||''))),list=this.pageSlice(all,'refund'),body=document.getElementById('refundBody');if(!body)return;
+    const all=(window.OpsAccess?OpsAccess.rows('business',DB.refunds):(DB.refunds||[])).filter(r=>(!status||r.status===status)&&(!kw||[r.id,r.advertiser,r.advertiserId].some(v=>String(v||'').toLowerCase().includes(kw)))).sort((a,b)=>String(b.time||'').localeCompare(String(a.time||''))),list=this.pageSlice(all,'refund'),body=document.getElementById('refundBody');if(!body)return;
     body.innerHTML=list.map(r=>`<tr><td class="mono cell-main">${this.refundText(r.id)}</td><td><div class="cell-main">${this.refundText(r.advertiser)}</div><div class="cell-sub mono">${this.refundText(r.advertiserId)}</div></td><td class="num cell-main">${fmtMoney(r.amount)}</td><td><div class="cell-main">Wire Transfer</div><div class="cell-sub">${this.refundText(r.bankName||'银行电汇')}</div></td><td class="cell-sub">${this.refundText(r.reason||'—')}</td><td class="mono cell-sub">${this.refundText(this.formatDateTime(r.time))}</td><td>${this.refundStatusBadge(r.status)}</td><td class="act"><div class="t-actions"><button class="btn btn-ghost btn-sm" onclick="App.openRefundDetail('${r.id}')">查看</button>${r.status==='pending_review'?`<button class="btn btn-primary btn-sm" onclick="App.openRefundReview('${r.id}')">审核</button>`:''}</div></td></tr>`).join('')||`<tr><td colspan="8"><div class="empty">${svg(I.cash)}<div>没有符合条件的退款申请</div></div></td></tr>`;
-    document.getElementById('refundPending').textContent=`待审核 ${(DB.refunds||[]).filter(r=>r.status==='pending_review').length} 笔`;document.getElementById('refundPager').innerHTML=this.pagerHTML('refund',all.length);
+    document.getElementById('refundPending').textContent=`待审核 ${(window.OpsAccess?OpsAccess.rows('business',DB.refunds):(DB.refunds||[])).filter(r=>r.status==='pending_review').length} 笔`;document.getElementById('refundPager').innerHTML=this.pagerHTML('refund',all.length);
   },
   refundDetailRows(r){
     const v=x=>x?this.refundText(x):'<span class="cell-sub">—</span>',a=this.refundAccount(r.advertiserId);
@@ -4215,7 +4217,7 @@ const App = {
     this.syncRefundToDsp(r,status==='completed');this.save();this.closeModal();this.renderRefunds();this.toast(status==='completed'?'退款审核通过，账户余额已扣减':'退款申请已拒绝，冻结金额已释放');
   },
   rechargeStatusOptions(){
-    return [['','全部订单状态'],['unpaid','待上传付款凭证'],['pending_review','待审核'],['completed','已完成'],['rejected','已驳回']];
+    return [['','全部订单状态'],['pending_review','待审核'],['completed','已完成'],['rejected','已驳回']];
   },
   setRechargeStatusSelect(value){
     this.rcFilter=value; this.pages.recharge=1;
@@ -4257,7 +4259,7 @@ const App = {
     const kw = searchEl ? searchEl.value.trim().toLowerCase() : '';
     const methodF = methodEl ? methodEl.value : '';
     const methodLabel = m => ({manual:'手动充值',wire:'Wire Transfer'})[m] || '—';
-    const all = DB.recharges.filter(r=>['manual','wire'].includes(r.paymentMethod)).filter(r=>!f || r.status===f).filter(r=>!methodF || r.paymentMethod===methodF).filter(r=>!kw || r.adv.toLowerCase().includes(kw) || r.id.toLowerCase().includes(kw));
+    const all = (window.OpsAccess?OpsAccess.rows('business',DB.recharges):DB.recharges).filter(r=>r.paymentMethod==='manual').filter(r=>!f || r.status===f).filter(r=>!methodF || r.paymentMethod===methodF).filter(r=>!kw || r.adv.toLowerCase().includes(kw) || r.id.toLowerCase().includes(kw));
     const list = this.pageSlice(all, 'recharge');
     document.getElementById('rcBody').innerHTML = list.map(r=>`<tr>
       <td class="mono cell-main">${r.id}</td><td class="cell-main">${this.rechargeText(r.adv)}</td><td><span class="badge ${r.paymentMethod==='manual'?'amber':'blue'}">${methodLabel(r.paymentMethod)}</span></td><td class="num"><div class="cell-main">${fmtMoney(r.amount)}</div>${Number(r.bonusAmount||0)>0?`<div class="cell-sub">赠送 +${fmtMoney(r.bonusAmount)}</div>`:''}</td>
@@ -4266,14 +4268,14 @@ const App = {
       <td>${this.rechargeStatusBadge(r.status)}</td>
       <td class="act"><div class="t-actions">
         <button class="btn btn-ghost btn-sm" onclick="App.openRechargeView('${r.id}')">${svg(I.eye)}查看</button>
-        ${['wire','manual'].includes(r.paymentMethod)&&r.status==='pending_review'?`<button class="btn btn-primary btn-sm" onclick="App.openRechargeReview('${r.id}')">${svg(I.check)}审核</button>`:''}
+        ${r.paymentMethod==='manual'&&r.status==='pending_review'?`<button class="btn btn-primary btn-sm" onclick="App.openRechargeReview('${r.id}')">${svg(I.check)}审核</button>`:''}
       </div></td></tr>`).join('');
-    const pend = DB.recharges.filter(r=>['wire','manual'].includes(r.paymentMethod)&&r.status==='pending_review').length;
+    const pend = (window.OpsAccess?OpsAccess.rows('business',DB.recharges):DB.recharges).filter(r=>r.paymentMethod==='manual'&&r.status==='pending_review').length;
     document.getElementById('rcPending').textContent = `待审核 ${pend} 笔`;
     document.getElementById('rechargePager').innerHTML = this.pagerHTML('recharge', all.length);
   },
   rcDetailRows(r){
-    if(!['manual','wire'].includes(r.paymentMethod)) return '';
+    if(r.paymentMethod!=='manual') return '';
     const methodLabel = r.paymentMethod==='manual'?'手动充值':'Wire Transfer';
     const v = x => x?String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])):'<span class="cell-sub">—</span>';
     const advertiser=DB.advertisers.find(a=>a.name===r.adv);
@@ -4337,7 +4339,7 @@ const App = {
     return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svgText)}`;
   },
   openRechargeVoucher(id){
-    const r=DB.recharges.find(x=>x.id===id); if(!r) return;
+    const r=DB.recharges.find(x=>x.id===id); if(!r||r.paymentMethod!=='manual') return;
     if(r.shotFileId)return FilePreviews.preview({fileId:r.shotFileId,name:r.voucher,type:r.shotMime});
     const isPdf=/\.pdf$/i.test(r.voucher||'');
     this.modal(`
@@ -4350,20 +4352,20 @@ const App = {
       <div class="modal-foot"><span class="cell-sub" style="margin-right:auto">${isPdf?'PDF 凭证 · 图片化预览':'图片凭证'} · ${this.rechargeText(r.voucher)}</span><button class="btn btn-ghost" onclick="App.closeModal()">关闭</button></div>`, true);
   },
   openRechargeView(id){
-    const r = DB.recharges.find(x=>x.id===id); if(!r || !['manual','wire'].includes(r.paymentMethod)) return;
+    const r = DB.recharges.find(x=>x.id===id); if(!r || r.paymentMethod!=='manual') return;
     this.modal(`
       <div class="modal-head"><div><h3>充值申请详情</h3><p>${r.id} · ${this.rechargeText(r.adv)}</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div>
       <div class="modal-body">
         ${this.rcDetailRows(r)}
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">关闭</button>${['wire','manual'].includes(r.paymentMethod)&&r.status==='pending_review'?`<button class="btn btn-primary" onclick="App.openRechargeReview('${r.id}')">${svg(I.check)}去审核</button>`:''}</div>`);
+      <div class="modal-foot"><button class="btn btn-ghost" onclick="App.closeModal()">关闭</button>${r.paymentMethod==='manual'&&r.status==='pending_review'?`<button class="btn btn-primary" onclick="App.openRechargeReview('${r.id}')">${svg(I.check)}去审核</button>`:''}</div>`);
   },
   openRechargeReview(id){
     this.syncDspRecharges();
     const r = DB.recharges.find(x=>x.id===id); if(!r) return;
     if(r.status!=='pending_review'){this.toast('该订单当前无需审核','info');return;}
+    if(r.paymentMethod!=='manual'){this.toast('本期仅支持审核手动充值订单','info');return;}
     this.reviewingRecharge={id,submissionId:r.submissionId||'',shotData:r.shotData||''};
-    if(!['wire','manual'].includes(r.paymentMethod)){this.toast('仅支持审核手动充值和 Wire Transfer 订单','info');return;}
     this.modal(`
       <div class="modal-head"><div><h3>审核充值申请</h3><p>${r.id} · ${this.rechargeText(r.adv)} · ${fmtMoney(r.amount)}</p></div><div class="spacer"></div><button class="icon-btn" onclick="App.closeModal()">${svg(I.x)}</button></div>
       <div class="modal-body">
@@ -4375,7 +4377,7 @@ const App = {
   },
   submitRechargeAct(id, status){
     if(!['completed','rejected'].includes(status))return;
-    const r=DB.recharges.find(x=>x.id===id); if(!r)return;
+    const r=DB.recharges.find(x=>x.id===id); if(!r||r.paymentMethod!=='manual')return;
     const reason=(document.getElementById('rcActReason')?.value||'').trim();
     if(status==='rejected'&&!reason){this.toast('请填写驳回原因','warn');return;}
     const bonusInput=document.getElementById('rcActBonus');
@@ -4404,7 +4406,7 @@ const App = {
     }else{
       // Manual OPS orders retain their existing review and crediting flow.
       try{const stored=JSON.parse(localStorage.getItem('ht-admin')||'null')?.recharges?.find(x=>x.id===id);if(stored&&stored.status!=='pending_review'){this.toast('该订单已审核，请刷新后查看','info');return;}}catch(e){}
-      if(r.status!=='pending_review'||!['wire','manual'].includes(r.paymentMethod))return;
+      if(r.status!=='pending_review'||r.paymentMethod!=='manual')return;
       r.status=status;r.reason=reason;r.reviewedAt=reviewedAt;if(status==='completed'&&r.paymentMethod==='wire')r.bonusAmount=+reviewBonus.toFixed(2);
       if(status==='completed'){
         r.completedAt=reviewedAt;r.actualAmount=r.amount;r.creditedAmount=+(Number(r.amount||0)+Number(r.bonusAmount||0)).toFixed(2);

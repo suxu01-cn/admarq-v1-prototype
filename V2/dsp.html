@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="assets/dsp-endpoints.css?v=20260927-red-required" />
 <link rel="stylesheet" href="assets/dsp-creative-sources.css?v=20261008-picker-bar-width" />
 <link rel="stylesheet" href="assets/file-previews.css?v=20260927-centered" />
-<link rel="stylesheet" href="assets/dsp-analysis.css?v=20261216-single-event-restored" />
+<link rel="stylesheet" href="assets/dsp-analysis.css?v=20261216-no-link-underline" />
 <link rel="stylesheet" href="assets/dsp-conversion-test.css?v=20261210-token-help" />
 <link rel="stylesheet" href="assets/dsp-conversion-traffic.css?v=20261210-media-attribution" />
 </head>
@@ -92,15 +92,8 @@
         <div class="page-sub" id="topSub">投放总览与花费</div>
       </div>
       <div class="spacer"></div>
-      <button class="icon-btn" id="bellBtn" onclick="App.toggleNotif(event)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-        <span class="dot"></span>
-      </button>
       <div class="flex" style="gap:8px;padding:0 6px;border-left:1px solid var(--border);margin-left:4px">
         <div style="text-align:right;line-height:1.1"><div class="cell-sub">账户余额</div><b style="font-size:14px" id="balTop">$8,420.50</b></div>
-        <button class="btn btn-primary" onclick="App.openDeposit()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>充值
-        </button>
       </div>
     </header>
     <div class="content" id="content"></div>
@@ -111,14 +104,12 @@
 <div class="toast-wrap" id="toastWrap"></div>
 
 <script src="assets/dsp-agreements.js?v=20261006-a1-a2-contracts"></script>
-<script src="assets/dsp.js?v=20261211-analysis-label"></script>
+<script src="assets/dsp.js?v=20261217-billing-manual-only"></script>
 <script>window.DspApp = App;</script>
 <script src="assets/dsp-endpoints.js?v=20261123-v11-alignment"></script>
-<script src="assets/dsp-operation-logs.js?v=20260926-no-demo-label"></script>
-<script>DspOperationLogs.install(App, DB);</script>
 <script src="assets/dsp-creative-diagnostics.js?v=20261210-audit-hints"></script>
 <script src="assets/dsp-region-catalog.js"></script>
-<script src="assets/campaigns.js?v=20261214-group-bidding-cpm-cpc"></script>
+<script src="assets/campaigns.js?v=20261217-no-library-button"></script>
 <script src="assets/theme.js?v=20261123-v11-scope"></script>
 <script src="assets/file-previews.js?v=20260927"></script>
 <script>FilePreviews.install(App, DB, 'dsp');</script>

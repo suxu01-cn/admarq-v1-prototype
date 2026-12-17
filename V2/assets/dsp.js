@@ -1387,7 +1387,7 @@ const App = {
   /* ============ 财务账单 ============ */
   view_billing(){
     return `
-    <div class="page-head"><div><h1>财务账单</h1><p>统一查看充值、退款流水及财务审核状态</p></div></div>
+    <div class="page-head"><div><h1>财务账单</h1><p>统一查看手动充值流水及财务审核状态</p></div></div>
     <div class="grid cols-3" style="margin-bottom:18px">
       <div class="card kpi" style="background:linear-gradient(135deg,var(--accent),var(--accent-strong));color:#fff;border:none">
         <div class="kpi-label" style="color:rgba(255,255,255,.8)">账户余额</div>
@@ -1397,9 +1397,9 @@ const App = {
       <div class="card kpi"><div class="kpi-label">本月消耗</div><div class="kpi-val" style="margin-top:6px">$6,120.60</div><div class="kpi-foot"><span>预算利用率 76%</span></div></div>
       <div class="card kpi"><div class="kpi-label">日均消耗</div><div class="kpi-val" style="margin-top:6px">$1,210.30</div><div class="kpi-foot"><span>预计可投 6 天</span></div></div>
     </div>
-    <div class="card"><div class="card-head"><div><h3>资金流水</h3><div class="cell-sub" style="margin-top:4px">查看 Wire Transfer 充值与退款记录</div></div><div class="spacer"></div>
+    <div class="card"><div class="card-head"><div><h3>资金流水</h3><div class="cell-sub" style="margin-top:4px">查看手动充值记录及处理状态</div></div><div class="spacer"></div>
         <select class="select" id="billTypeFilter" style="width:112px;margin-right:8px" onchange="App.renderBilling()">
-          <option value="">全部类型</option><option value="recharge">充值</option><option value="refund">退款</option>
+          <option value="">全部类型</option><option value="recharge">充值</option>
         </select>
         <select class="select" id="billStatusFilter" style="width:120px;margin-right:8px" onchange="App.renderBilling()">
           <option value="">全部状态</option>
@@ -1414,6 +1414,11 @@ const App = {
       </table></div>
     </div>`;
   },
+  formatBillingTime(value){
+    const text=String(value??'').trim().replace('T',' ');
+    if(!text)return '—';
+    return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(text)?text+':00':text;
+  },
   after_billing(){ this.renderBilling(); },
   renderBilling(){
     this.syncOpsRefunds();
@@ -1426,12 +1431,8 @@ const App = {
     const normStatus=s=>['approved','completed'].includes(s)?'approved':['pending','pending_review'].includes(s)?'pending':'rejected';
     const badge=s=>normStatus(s)==='approved'?'<span class="badge green">已完成</span>':normStatus(s)==='pending'?'<span class="badge amber">处理中</span>':'<span class="badge red">已驳回</span>';
     const rechargeRows=this.v1ManualRechargeRows().map(r=>({kind:'recharge',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'手动充值',raw:r}));
-    rechargeRows.push(...(DB.recharges||[]).filter(r=>/wire|电汇/i.test(r.method||'')).map(r=>({kind:'recharge',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'Wire Transfer',raw:r})));
-    const refundRows=(DB.refunds||[]).filter(r=>['pending_review','approved','completed'].includes(r.status)).map(r=>({kind:'refund',id:r.id,date:r.date,amount:Number(r.amount)||0,status:r.status,method:'Wire Transfer',raw:r}));
-    const rows=[...rechargeRows,...refundRows].filter(r=>!typeF||r.kind===typeF).filter(r=>!stF||normStatus(r.status)===stF).filter(r=>!kw||String(r.id).toLowerCase().includes(kw)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(row=>{
-      if(row.kind==='refund')return `<tr><td class="mono cell-main">${row.id}</td><td><span class="badge amber">退款</span></td><td><div class="cell-main">${row.method}</div></td><td class="num cell-main" style="color:var(--negative)">-${fmtMoney(row.amount)}</td><td class="mono cell-sub">${row.date||'—'}</td><td>${badge(row.status)}</td><td class="act"><button class="btn btn-subtle btn-sm" onclick="App.viewRefundBill('${row.id}')">${svg(I.eye)}详情</button></td></tr>`;
-      if(row.raw.paymentMethod==='manual'){const r=row.raw,total=Number(r.amount||0)+Number(r.bonusAmount||0);return `<tr><td class="mono cell-main">${this.accountEsc(r.id)}</td><td><span class="badge blue">充值</span></td><td><div class="cell-main">手动充值</div></td><td class="num cell-main" style="color:var(--positive)">+${fmtMoney(total)}</td><td class="mono cell-sub">${this.accountEsc(r.date||'—')}</td><td>${badge(r.status)}</td><td class="act"><div class="t-actions"><button class="btn btn-subtle btn-sm" onclick="App.viewManualRecharge('${this.accountEsc(r.id)}')">${svg(I.eye)}详情</button></div></td></tr>`;}
-      const r=row.raw,totalAmount=Number(r.creditedAmount??(Number((r.baseAmount??r.amount)||0)+Number(r.bonusAmount||0))),primary=`<button class="btn btn-subtle btn-sm" onclick="App.downloadBillingDoc('${r.id}','order')">${svg(I.download)}付款单</button>${!r.shot&&r.status!=='rejected'?`<button class="btn btn-primary btn-sm" onclick="App.uploadShot('${r.id}')">${svg(I.upload)}上传付款证明</button>`:''}`;return `<tr><td class="mono cell-main">${r.id}</td><td><span class="badge blue">充值</span></td><td><div class="cell-main">Wire Transfer</div></td><td class="num cell-main" style="color:var(--positive)">+${fmtMoney(totalAmount)}</td><td class="mono cell-sub">${r.date}</td><td>${badge(r.status)}</td><td class="act"><div class="t-actions"><button class="btn btn-subtle btn-sm" onclick="App.viewShot('${r.id}')">${svg(I.eye)}详情</button>${primary}</div></td></tr>`;
+    const rows=rechargeRows.filter(r=>!typeF||r.kind===typeF).filter(r=>!stF||normStatus(r.status)===stF).filter(r=>!kw||String(r.id).toLowerCase().includes(kw)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(row=>{
+      const r=row.raw,total=Number(r.amount||0)+Number(r.bonusAmount||0);return `<tr><td class="mono cell-main">${this.accountEsc(r.id)}</td><td><span class="badge blue">充值</span></td><td><div class="cell-main">手动充值</div></td><td class="num cell-main" style="color:var(--positive)">+${fmtMoney(total)}</td><td class="mono cell-sub">${this.accountEsc(this.formatBillingTime(r.date))}</td><td>${badge(r.status)}</td><td class="act"><div class="t-actions"><button class="btn btn-subtle btn-sm" onclick="App.viewManualRecharge('${this.accountEsc(r.id)}')">${svg(I.eye)}详情</button></div></td></tr>`;
     }).join('')||`<tr><td colspan="7"><div class="empty">暂无匹配记录</div></td></tr>`;
     document.getElementById('billBody').innerHTML = rows;
   },
@@ -1857,11 +1858,11 @@ const App = {
     return `
     <div class="page-head"><div><h1>账户设置</h1><p>基本信息、角色权限、部门与账号管理</p></div></div>
     <div class="segment" id="setTabs" style="margin-bottom:18px">
-      ${[['basic','基本信息'],['roles','角色配置'],['directory','部门管理'],['accounts','账号配置'],['security','安全设置'],['trafficlists','黑白名单'],['logs','操作日志']].map(t=>`<button class="${(this.setTab||'basic')===t[0]?'active':''}" data-settings-tab="${t[0]}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
+      ${[['basic','基本信息'],['roles','角色配置'],['directory','部门管理'],['accounts','账号配置'],['security','安全设置'],['trafficlists','黑白名单']].map(t=>`<button class="${(this.setTab||'basic')===t[0]?'active':''}" data-settings-tab="${t[0]}" onclick="App.setSettingsTab(this,'${t[0]}')">${t[1]}</button>`).join('')}
     </div>
     <div id="setContent"></div>`;
   },
-  after_settings(){ const tabs=['basic','roles','directory','accounts','security','trafficlists','logs'];this.setTab=tabs.includes(this.setTab)?this.setTab:'basic';this.renderSetTab(this.setTab); },
+  after_settings(){ const tabs=['basic','roles','directory','accounts','security','trafficlists'];this.setTab=tabs.includes(this.setTab)?this.setTab:'basic';this.renderSetTab(this.setTab); },
   setSettingsTab(btn, tab){
     btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
@@ -1872,6 +1873,7 @@ const App = {
     this.go('settings');
   },
   renderSetTab(tab){
+    if(tab==='logs')tab='basic';
     this.setTab = tab;
     document.getElementById('setContent').innerHTML =
       tab==='roles' ? this.setView_roles() :
@@ -1879,7 +1881,6 @@ const App = {
       tab==='accounts' ? this.setView_accounts() :
       tab==='security' ? this.setView_security() :
       tab==='trafficlists' ? this.view_trafficlists({embedded:true}) :
-      tab==='logs' ? this.setView_logs() :
       this.setView_basic();
     document.querySelectorAll('#setTabs [data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===tab));
     if(tab==='accounts'&&this.accountPanel!=='review') this.renderAccounts();

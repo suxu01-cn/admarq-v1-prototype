@@ -157,7 +157,7 @@
 .report-table th.report-num .report-column-title { justify-content:flex-end; }
 .report-table th.report-sticky { background:var(--surface-2); }
 .report-table tfoot .report-sticky { background:color-mix(in srgb,var(--accent) 5%,var(--surface)); }
-.report-entity-link:hover { text-decoration:underline; text-underline-offset:3px; }
+.report-page :is(a,.report-entity-link,.report-preview-link):hover { text-decoration:none; color:var(--accent-strong); }
 .report-table-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 body.dark .report-page :is(input[type="date"],select) { color-scheme:dark; }
 @media(max-width:600px){ .report-result-toolbar { align-items:stretch; } .report-table-actions { margin-left:auto; } .report-query-bottom { align-items:stretch; } .report-query-actions { width:100%; } }

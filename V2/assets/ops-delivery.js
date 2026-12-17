@@ -5,7 +5,7 @@ window.OpsDelivery={
     const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const format=f=>({native:'feed',banner:'bbanner',splash:'splashimg'}[f]||f||'feed');
     const advertisers=()=>{
-      const rows=(D.advertisers||[]).map(a=>({id:a.id,name:a.name,status:a.status,cat:a.cat||'未分类',dept:a.dept||'',sales:a.sales||''}));
+      const rows=(D.advertisers||[]).filter(a=>!window.OpsAccess||OpsAccess.canRecord(a)).map(a=>({id:a.id,name:a.name,status:a.status,cat:a.cat||'未分类',dept:a.dept||'',sales:a.sales||''}));
       return rows;
     };
     const owner=cp=>advertisers().find(a=>a.id===cp?.advertiserId||a.name===cp?.advertiser);
@@ -76,7 +76,7 @@ window.OpsDelivery={
     };
     const renderAudit=H.renderAudit;
     H.renderAudit=function(...args){if(C.syncOpsAuditTasks())H.save();return renderAudit.apply(this,args);};
-    C.opsPlanVisible=cp=>!C.opsFilter||cp.advertiserId===C.opsFilter;
+    C.opsPlanVisible=cp=>(!C.opsFilter||cp.advertiserId===C.opsFilter)&&(!window.OpsAccess||OpsAccess.canRecord(cp));
     C.styleOpsDeliveryActions=function(root=document){
       root.querySelectorAll('.plan-row-actions,td.act > .cell-flex').forEach(actions=>{
         if(!actions.querySelector('button'))return;
