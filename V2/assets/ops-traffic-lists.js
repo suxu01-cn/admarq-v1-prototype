@@ -132,6 +132,17 @@ for(const controller of new Set([A,C].filter(Boolean))){
  };
 }
 if(C){
+ // 新计划在名单关联之前先带上当前广告主；原流程随后才调用 save，补归属已来不及。
+ const persist=C.persistTrafficListScopes;
+ C.persistTrafficListScopes=function(changes,expectedOwner=this.trafficListOwnerId){
+  const selected=resolve(expectedOwner);
+  if(selected&&selected.id===ownerId())for(const change of changes){
+   const planId=change.scope==='campaign'?change.id:(D.adGroups||[]).find(row=>row.id===change.id)?.camp;
+   const plan=(D.campaigns||[]).find(row=>row.id===planId);
+   if(plan&&!plan.advertiserId&&!plan.advertiser)Object.assign(plan,{advertiserId:selected.id,advertiser:selected.name});
+  }
+  return persist.call(this,changes,expectedOwner);
+ };
  const select=C.selectOpsAdvertiser;C.selectOpsAdvertiser=function(...args){
   const previous=ownerId(),result=select.apply(this,args),current=ownerId();
   if(previous!==current){
