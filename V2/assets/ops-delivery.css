@@ -59,3 +59,26 @@ body.dark .audit-nav-step.active .audit-nav-copy b{color:#b4b4ff}
 .ops-audit-detail .input-row > .field { flex: 1; }
 .ops-audit-detail{--accent:#5b5bf0;--accent-soft:#ecedfe;--accent-strong:#3f3fcf}.ops-audit-detail .level-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 24px;background:var(--surface-2)}.ops-audit-detail .level-summary>div{display:flex;align-items:center;gap:10px}.ops-audit-detail .delivery-readonly-body{padding:4px 24px 14px}.ops-audit-detail .delivery-readonly-body>.paper-block{padding:16px 0 12px}.ops-audit-detail .delivery-readonly-body>.paper-block h3{font-size:13px;margin-bottom:12px}.ops-audit-detail .delivery-readonly-body[hidden]{display:none}.ops-audit-detail .input{width:100%;box-sizing:border-box}.ops-audit-detail input[readonly],.ops-audit-detail textarea[readonly]{background:var(--surface);color:var(--text)}.audit-creative-meta{margin:-6px 0 20px}.audit-selected-asset{display:grid;grid-template-columns:minmax(180px,240px);gap:16px}.audit-selected-asset .asset-cell{padding:14px;border:1px solid var(--accent);border-radius:14px;box-shadow:0 0 0 2px var(--accent-soft);background:var(--surface)}.audit-selected-asset .asset-thumb{height:120px;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:var(--surface-2);margin-bottom:12px}.audit-selected-asset .audit-material-preview{height:100%;max-height:120px;width:100%;object-fit:contain;border:0;border-radius:0}.audit-selected-asset .asset-name{font-size:13px;font-weight:600;overflow-wrap:anywhere}.audit-selected-asset .asset-sub{font-size:11.5px;color:var(--text-3);margin-top:5px}.audit-selected-asset .audit-material-empty{border:0;padding:12px}body.dark .ops-audit-detail{--accent-soft:rgba(91,91,240,.2);--accent-strong:#b4b4ff}@media(max-width:800px){.ops-audit-detail .delivery-readonly-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.ops-audit-detail .input-row{flex-direction:column;gap:0}.ops-audit-detail .delivery-readonly-body{padding:4px 16px 14px}.ops-audit-detail .level-summary{padding:16px}.ops-audit-detail .delivery-readonly-grid{grid-template-columns:1fr}.ops-audit-detail .delivery-readonly-grid>div.wide{grid-column:auto}}
 @media(max-width:600px){.ops-audit-detail .audit-source-list{grid-template-columns:1fr}.ops-audit-detail .audit-source-title{flex-direction:column}}
+
+/* 审核页的末尾名单字段，采用普通只读文字，多个名单自动换行。 */
+.ops-audit-detail .delivery-readonly-grid > .audit-inline-lists { grid-column:1 / -1; }
+.ops-audit-detail .audit-inline-lists dd { font-weight:400; }
+.audit-level-list-status { margin-bottom:5px; color:var(--text-2); font-size:11.5px; line-height:1.6; }
+.audit-list-chips { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.audit-list-chip { display:inline-flex; align-items:baseline; gap:3px; max-width:100%; min-width:0; color:var(--text-2); font-size:12px; font-weight:400; line-height:1.7; }
+.audit-list-chip > span { min-width:0; overflow-wrap:anywhere; }
+.audit-list-kind { flex:none; color:var(--text-3); font-size:11px; font-weight:400; }
+.audit-level-list-empty { margin:0; color:var(--text-2); font-size:12px; line-height:1.6; }
+
+/* 名单数量作为轻量查看入口，沿用平台强调色。 */
+.ops-audit-detail .audit-list-count-link { display:inline-block; padding:0; border:0; border-radius:3px; background:none; color:var(--accent); font:inherit; font-size:11.5px; line-height:1.6; text-align:left; cursor:pointer; text-decoration:none; }
+.ops-audit-detail .audit-list-count-link:hover { color:var(--accent); opacity:.8; text-decoration:none; }
+.ops-audit-detail .audit-list-count-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.audit-selected-lists-scroll { overflow:auto; max-height:55vh; }
+.audit-selected-lists table { width:100%; min-width:520px; border-collapse:collapse; font-size:12px; }
+.audit-selected-lists th { position:sticky; top:0; background:var(--bg-soft,#f8fafc); color:var(--text-2); font-size:11.5px; font-weight:500; text-align:left; }
+.audit-selected-lists th,.audit-selected-lists td { padding:14px 16px; border-bottom:1px solid var(--line,#e5eaf2); }
+.audit-selected-lists td { color:var(--text-2); }
+.audit-selected-lists td:first-child { color:var(--text); overflow-wrap:anywhere; min-width:180px; }
+.audit-selected-lists .num { text-align:right; }
+.audit-selected-lists tbody tr:last-child td { border-bottom:0; }
