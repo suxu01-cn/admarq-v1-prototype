@@ -2054,9 +2054,9 @@ const App = {
           <td class="cell-sub">${this.opsEsc(window.OpsAccess?.departments().find(d=>d.id===s.departmentId)?.name||'未分配')}</td><td class="cell-sub">${s.email}</td>
           <td>${s.status==='active'?'<span class="badge green"><span class="dot-status green"></span>启用</span>':'<span class="badge gray"><span class="dot-status gray"></span>暂停</span>'}</td>
           <td class="cell-sub">${s.login}</td>
-          <td><div class="t-actions">
-            <button class="icon-btn btn-sm" title="${s.status==='active'?'暂停':'启用'}" aria-label="${s.status==='active'?'暂停':'启用'}成员" onclick="App.toggleStaff('${s.user}')">${svg(s.status==='active'?I.pause:I.play)}</button>
-            <button class="icon-btn btn-sm" title="编辑" aria-label="编辑成员" onclick="App.editStaff('${s.user}')">${svg(I.edit)}</button>
+          <td><div class="t-actions ops-actions ops-account-actions">
+            <button type="button" class="btn btn-ghost btn-sm ops-account-action" title="${s.status==='active'?'暂停':'启用'}" aria-label="${s.status==='active'?'暂停':'启用'}成员" onclick="App.toggleStaff('${s.user}')">${s.status==='active'?'暂停':'启用'}</button>
+            <button type="button" class="btn btn-ghost btn-sm ops-account-action" title="编辑" aria-label="编辑成员" onclick="App.editStaff('${s.user}')">编辑</button>
           </div></td>
         </tr>`).join('')}</tbody>
       </table></div>

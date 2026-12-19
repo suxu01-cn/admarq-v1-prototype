@@ -140,7 +140,7 @@ for(const name of ['editStaff','toggleStaff','saveEditedStaff'])wrap(A,name,func
  const result=old(user,...args);
  if(name==='saveEditedStaff'&&!$('modalMask').classList.contains('open')){target.departmentId=pendingDepartment;target.positionType=pendingPosition;target.roleId=D.staffRoles.find(r=>r.name===target.role)?.id||'';A.save();if(this.cur==='settings'&&this.setTab==='team')this.renderSetTab('team');}
  if(name==='editStaff'){
-  const field=document.createElement('div');field.className='field';field.innerHTML=`<label for="edit-staff-department">所属部门 <span class="req">*</span></label>${departmentSelect('edit-staff-department',target.departmentId)}`;$('edit-staff-role').closest('.field').insertAdjacentHTML('afterend',positionField('edit-staff-position',target.positionType||'staff'));$('edit-staff-position').closest('.field').after(field);
+  const field=document.createElement('div');field.className='field ops-member-department';field.innerHTML=`<label for="edit-staff-department">所属部门 <span class="req">*</span></label>${memberDepartmentTree('edit-staff-department',target.departmentId)}`;$('edit-staff-role').closest('.field').insertAdjacentHTML('afterend',positionField('edit-staff-position',target.positionType||'staff'));$('edit-staff-position').closest('.field').after(field);
   limitRoleOptions($('edit-staff-role'),target.role);if(!has('settings.accounts.assignRole')||same(user,a.member?.user))$('edit-staff-role').disabled=true;
  }
  apply();return result;
@@ -152,17 +152,18 @@ function memberDepartmentTree(id,value){
   const children=(node.children||[]).map(row).join('');
   if(!allowed.has(node.id))return children;
   const childId=id+'-children-'+node.id,selected=node.id===value;
-  return `<li><div class="ops-dept-row${selected?' is-selected':''}">${children?`<button type="button" class="ops-dept-toggle" aria-expanded="true" aria-controls="${esc(childId)}" aria-label="收起${esc(node.name)}" data-department-name="${esc(node.name)}" onclick="App.toggleMemberDepartment(this)">${svg('<path d="m9 5 7 7-7 7"/>')}</button>`:'<span class="ops-dept-spacer"></span>'}<label class="ops-dept-option"><input type="radio" name="${id}-choice" value="${esc(node.id)}" ${selected?'checked':''} onchange="App.selectMemberDepartment(this.value)">${svg('<path d="M3 7h6l2 2h10v10H3z"/>')}<span>${esc(node.name)}</span></label></div>${children?`<ul id="${esc(childId)}">${children}</ul>`:''}</li>`;
+  return `<li><div class="ops-dept-row${selected?' is-selected':''}">${children?`<button type="button" class="ops-dept-toggle" aria-expanded="true" aria-controls="${esc(childId)}" aria-label="收起${esc(node.name)}" data-department-name="${esc(node.name)}" onclick="App.toggleMemberDepartment(this)">${svg('<path d="m9 5 7 7-7 7"/>')}</button>`:'<span class="ops-dept-spacer"></span>'}<label class="ops-dept-option"><input type="radio" name="${id}-choice" value="${esc(node.id)}" ${selected?'checked':''} data-department-input="${id}" onchange="App.selectMemberDepartment(this.value,this.dataset.departmentInput)">${svg('<path d="M3 7h6l2 2h10v10H3z"/>')}<span>${esc(node.name)}</span></label></div>${children?`<ul id="${esc(childId)}">${children}</ul>`:''}</li>`;
  };
  const selected=departments().find(d=>d.id===value);
  return `<input type="hidden" id="${id}" value="${esc(value||'')}"><div class="ops-department-tree"><div class="ops-department-path" id="${id}-path">${esc(selected?.path.join(' / ')||'请选择所属部门')}</div><fieldset class="ops-department-scroll" aria-label="选择所属部门"><ul>${row(D.companyDirectory)}</ul></fieldset></div>`;
 }
 A.toggleMemberDepartment=function(button){const list=$(button.getAttribute('aria-controls'));if(!list)return;const expanded=button.getAttribute('aria-expanded')==='true';list.hidden=expanded;button.setAttribute('aria-expanded',String(!expanded));button.setAttribute('aria-label',(expanded?'展开':'收起')+button.dataset.departmentName);};
-A.selectMemberDepartment=function(id){
+A.selectMemberDepartment=function(id,fieldId='st-department'){
  const node=departments().find(d=>d.id===id),a=actor();if(!node||!a.root&&!inDepartment(id,a.member?.departmentId))return fail();
- if(!this.staffWiz||!$('st-department'))return;
- $('st-department').value=id;this.staffWiz.departmentId=id;$('st-department-path').textContent=node.path.join(' / ');
- document.querySelectorAll('.ops-member-department input[type="radio"]').forEach(input=>{input.checked=input.value===id;input.closest('.ops-dept-row').classList.toggle('is-selected',input.checked);});
+ const input=$(fieldId),field=input?.closest('.ops-member-department');if(!input||!field)return;
+ input.value=id;if(fieldId==='st-department'&&this.staffWiz)this.staffWiz.departmentId=id;
+ const path=$(fieldId+'-path');if(path)path.textContent=node.path.join(' / ');
+ field.querySelectorAll('.ops-dept-option input[type="radio"]').forEach(option=>{option.checked=option.value===id;option.closest('.ops-dept-row').classList.toggle('is-selected',option.checked);});
 };
 function departmentSelect(id,value){const a=actor();return `<select class="select" id="${id}"><option value="">请选择所属部门</option>${departments().filter(d=>a.root||inDepartment(d.id,a.member?.departmentId)).map(d=>`<option value="${esc(d.id)}"${d.id===value?' selected':''}>${esc(d.path.join(' / '))}</option>`).join('')}</select>`;}
 function limitRoleOptions(select,current){if(!select)return;for(const option of [...select.options]){const role=D.staffRoles.find(r=>r.name===option.value);if(option.value!==current&&!canGrantRole(role))option.remove();}}
